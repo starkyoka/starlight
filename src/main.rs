@@ -827,14 +827,7 @@ impl eframe::App for App {
 
 /// The app icon: a white star on a violet glow.
 fn icon() -> egui::IconData {
-    const N: i32 = 64;
-    let rgba = (0..N * N).flat_map(|i| {
-        let (x, y) = (((i % N) as f32 - 31.5) / 32.0, ((i / N) as f32 - 31.5) / 32.0);
-        let star = x.abs().powf(0.5) + y.abs().powf(0.5) < 0.95;
-        let d = (x * x + y * y).sqrt();
-        if star { [255, 255, 255, 255] } else { [130, 90, 255, ((1.0 - d).clamp(0.0, 1.0) * 230.0) as u8] }
-    }).collect();
-    egui::IconData { rgba, width: N as u32, height: N as u32 }
+    eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png")).expect("the built-in icon is a valid PNG")
 }
 
 fn main() -> eframe::Result {
