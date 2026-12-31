@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Starlight, a Fisch macro</title>
+<meta name="description" content="Starlight is a Fisch macro for Windows with 16 rods built in, and you can add your own.">
+<link rel="canonical" href="https://starkyoka.github.io/starlight/"><meta property="og:type" content="website"><meta property="og:url" content="https://starkyoka.github.io/starlight/"><meta property="og:title" content="Starlight, a Fisch macro"><meta property="og:description" content="Casts, shakes and reels for you, with 16 rods built in."><meta property="og:image" content="https://starkyoka.github.io/starlight/poster.jpg"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'%3E%3Crect x='-10' y='-10' width='20' height='20' rx='5' fill='%230a0818'/%3E%3Cpath d='M0-8Q1-1 8 0 1 1 0 8-1 1-8 0-1-1 0-8' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:dark;--bg:#07060f;--ink:#f3f0ff;--dim:#b3accf;--line:#2b2645;--lit:#c9b0ff}
+*{box-sizing:border-box;min-width:0}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(40px,6.4vw,84px);font-weight:650;letter-spacing:-.02em}h2{font-size:clamp(30px,3.6vw,46px);font-weight:620;letter-spacing:-.012em}h3{font-size:20px;font-weight:600}
+p{margin:0;max-width:62ch}a{color:var(--lit)}:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.band{padding-inline:max(5vw,18px);padding-block:clamp(56px,8vw,112px)}.in{max-width:1240px;margin:auto}
+nav{position:absolute;inset:0 0 auto;z-index:2;display:flex;align-items:center;gap:8px 26px;flex-wrap:wrap;padding:20px max(5vw,18px,(100% - 1240px)/2)}
+nav b{margin-right:auto;font-weight:600;letter-spacing:.2em}nav a{color:var(--ink);text-decoration:none;padding:10px 0}nav a:hover{text-decoration:underline;text-underline-offset:5px}
+.hero{position:relative;height:max(620px,100svh);max-height:1000px;overflow:hidden}
+.hero canvas{position:absolute;inset:0;width:100%;height:100%}
+.say{position:relative;padding:clamp(104px,17vh,170px) max(5vw,18px) 0;pointer-events:none}.say>div{max-width:1240px;margin:auto}.say p{font-size:clamp(18px,1.7vw,22px);color:#d6d0ec;margin:18px 0 28px}
+.go{display:flex;gap:12px;flex-wrap:wrap}.go a{pointer-events:auto;min-height:50px;display:inline-flex;align-items:center;padding:0 24px;border-radius:14px;font-weight:600;text-decoration:none}
+.big{background:#fff;color:#0b0818}.big:hover{background:var(--lit)}.alt{color:#fff;border:1px solid #6b6391;background:#0a0818b0}.alt:hover{border-color:#fff}
+#hold{position:absolute;inset:auto 0 0;height:44%;width:100%;background:none;border:0;color:var(--dim);font:inherit;cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;display:flex;align-items:flex-end;justify-content:center;padding-bottom:26px}
+#hold:active{cursor:grabbing}#hold:focus-visible{outline-offset:-6px}
+video{display:block;width:100%;aspect-ratio:16/9;border-radius:18px;background:#000}
+.rods{background:#0d0b1b}ul{list-style:none;margin:0;padding:0}
+.sp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:34px 40px;margin:40px 0 56px}
+.sp li::before,.pl li::before{content:"";display:block;height:14px;border-radius:7px;border:1px solid var(--line);margin-bottom:14px;background:linear-gradient(var(--c),var(--c)) var(--p,30%) 50%/34% 8px no-repeat}
+.sp li:nth-child(2n){--p:72%}.sp li:nth-child(3n){--p:8%}.sp li:nth-child(5n){--p:92%}.sp p{color:var(--dim);margin-top:6px}
+.pl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:26px 32px;margin-top:24px}.pl h3{font-size:17px;font-weight:500}.pl li:nth-child(2n){--p:80%}.pl li:nth-child(3n){--p:50%}
+.sub{color:var(--dim)}
+.two{display:grid;grid-template-columns:1fr 1.25fr;gap:clamp(32px,5vw,80px);align-items:center}.two img{width:100%;height:auto;display:block;border-radius:16px}
+ol{margin:30px 0 0;padding:0;list-style:none;display:grid;gap:24px}ol p{color:var(--dim);margin-top:4px}
+kbd{font:600 .86em "Segoe UI",system-ui,sans-serif;border:1px solid #6b6391;border-bottom-width:3px;border-radius:6px;padding:1px 8px;color:var(--ink)}
+.qa{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:36px 64px;margin-top:36px}.qa p{color:var(--dim);margin-top:8px}
+.end{background:linear-gradient(#0d0b1b,#2a1c55);text-align:center}.end .go{justify-content:center;margin-top:28px}.end small{display:block;margin-top:56px;font-size:14px;color:#c2b9e2}
+@media(max-width:820px){.two{grid-template-columns:1fr}.two img{order:-1}}@media(max-width:520px){nav b{width:100%}nav{gap:0 22px}.say{padding-top:132px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style></head><body>
+<header class="hero"><canvas id="sky" aria-hidden="true"></canvas>
+<nav aria-label="Main"><b>STARLIGHT</b><a href="#trailer">Trailer</a><a href="#rods">Rods</a><a href="#start">Get started</a><a href="https://github.com/starkyoka/starlight">GitHub</a></nav>
+<button id="hold" aria-label="Hold to move the fishing bar to the right, let go to drop it left"><span id="hint">Hold to reel it yourself</span></button>
+<div class="say"><div><h1>Fisch, on autopilot</h1><p>Starlight casts, shakes and reels for you. 16 rods are built in, and you can add your own.</p>
+<div class="go"><a class="big" href="download/starlight.exe" download>Download for Windows</a><a class="alt" href="#trailer">Watch the trailer</a></div></div></div></header>
+<main>
+<section class="band" id="trailer"><div class="in"><h2 style="margin-bottom:28px">See it in 44 seconds</h2><video controls playsinline preload="none" poster="poster.jpg" src="trailer.mp4" aria-label="Starlight trailer"></video><p class="sub" style="margin-top:14px;font-size:15px">The rod scenes are animated, and the numbers in the launcher are examples.</p></div></section>
+<section class="band rods" id="rods"><div class="in"><h2>It knows each rod's minigame</h2><ul class="sp"><li style="--c:rgb(126,190,140)"><h3>Black Fairy</h3><p>Presses your strike key when the marker reaches the center.</p></li><li style="--c:rgb(255,150,205)"><h3>Fabulous</h3><p>Keeps hold of the bar when it pops and grows.</p></li><li style="--c:rgb(190,160,255)"><h3>Lullaby</h3><p>Clicks the beats as they light up, in the melody you pick.</p></li><li style="--c:rgb(60,255,150)"><h3>Noiseform</h3><p>Remembers the symbol that flashed and takes the bar to that zone.</p></li><li style="--c:rgb(190,160,255)"><h3>Pinion's Aria</h3><p>Slides under falling music notes, then goes back to the fish.</p></li><li style="--c:rgb(255,70,70)"><h3>Ruinous Oath</h3><p>Stays on the fish while the bar turns red and shrinks.</p></li><li style="--c:rgb(200,150,255)"><h3>Stellarwave</h3><p>Clicks the zodiac signs in order while it reels.</p></li></ul>
+<h3>These follow the fish with the bar</h3><ul class="pl"><li style="--c:rgb(255,190,80)"><h3>Astraeus Serenade</h3></li><li style="--c:rgb(170,90,255)"><h3>Castbound</h3></li><li style="--c:rgb(255,95,60)"><h3>Godbreaker</h3></li><li style="--c:rgb(70,230,150)"><h3>Hades' Scythe</h3></li><li style="--c:rgb(110,120,255)"><h3>Halibut Harpoon</h3></li><li style="--c:rgb(255,225,150)"><h3>Masterline</h3></li><li style="--c:rgb(150,200,90)"><h3>Plaguereaver</h3></li><li style="--c:rgb(255,45,60)"><h3>Tryhard</h3></li><li style="--c:rgb(110,255,90)"><h3>Verdant Oath</h3></li></ul></div></section>
+<section class="band" id="start"><div class="in two"><div><h2>Start fishing</h2><ol>
+<li><h3>Get ready in Roblox</h3><p>Equip your rod and face the water. In Roblox settings, turn on UI Navigation Toggle, which uses the <kbd>\</kbd> key.</p></li>
+<li><h3>Pick the same rod in Starlight</h3><p>Drag the ones you use most to the top of the list.</p></li>
+<li><h3>Press <kbd>F6</kbd></h3><p>Press it again to stop, even while Starlight is minimized.</p></li>
+<li><h3>Rod not listed?</h3><p>Choose Add my own rod, press <kbd>F7</kbd> during a reel, then click your bar and the fish in the capture.</p></li></ol></div>
+<img src="launcher.png" width="1080" height="700" loading="lazy" alt="The Starlight launcher with the rod list on the left and Stellarwave reeling"></div></section>
+<section class="band rods"><div class="in"><h2>Before you download</h2><div class="qa">
+<div><h3>What does it do to the game?</h3><p>It looks at the screen and sends normal mouse clicks and key presses. It doesn't read the game's memory or inject anything. You can <a href="https://github.com/starkyoka/starlight">read the code</a>.</p></div>
+<div><h3>Can I get banned for using it?</h3><p>Nobody can promise you won't. It plays the game for you, and Roblox and Fisch decide what they allow, so use it at your own risk.</p></div>
+<div><h3>Why does Windows warn me?</h3><p>The app isn't signed, so Windows may say the publisher is unknown. To open it anyway, choose More info, then Run anyway.</p></div>
+<div><h3>Does every rod work perfectly?</h3><p>Not yet. This is an early version, tested mostly on recordings and simulated reels. If a rod misses, you can copy it and adjust its colors and tuning under Set up.</p></div></div></div></section>
+</main>
+<footer class="band end"><h2>Ready to fish?</h2><div class="go"><a class="big" href="download/starlight.exe" download>Download for Windows</a></div><small>Starlight is a fan project. It isn't made or endorsed by Roblox or the makers of Fisch.</small></footer>
+<script>{
+const R=[["Astraeus Serenade", [255, 190, 80]], ["Black Fairy", [126, 190, 140]], ["Castbound", [170, 90, 255]], ["Fabulous", [255, 150, 205]], ["Godbreaker", [255, 95, 60]], ["Hades' Scythe", [70, 230, 150]], ["Halibut Harpoon", [110, 120, 255]], ["Lullaby", [190, 160, 255]], ["Masterline", [255, 225, 150]], ["Noiseform", [60, 255, 150]], ["Pinion's Aria", [190, 160, 255]], ["Plaguereaver", [150, 200, 90]], ["Ruinous Oath", [255, 70, 70]], ["Stellarwave", [200, 150, 255]], ["Tryhard", [255, 45, 60]], ["Verdant Oath", [110, 255, 90]]],cv=document.getElementById('sky'),g=cv.getContext('2d'),hold=document.getElementById('hold'),hint=document.getElementById('hint'),still=matchMedia('(prefers-reduced-motion:reduce)').matches,T=Math.PI*2;
+let W=0,H=0,down=false,mine=-9999,b=.5,v=0,t=0,last=0,seen=true,col=[...R[0][1]];
+const S=Array.from({length:240},()=>({x:Math.random(),y:Math.random(),r:.4+Math.random()**3*1.7,p:Math.random()*T}));
+const rgb=(c,a)=>`rgba(${c.map(Math.round)},${a})`;
+const glow=(x,y,rx,ry,c,a)=>{g.save();g.translate(x,y);g.scale(1,ry/rx);const q=g.createRadialGradient(0,0,0,0,0,rx);q.addColorStop(0,rgb(c,a));q.addColorStop(.4,rgb(c,a*.3));q.addColorStop(1,rgb(c,0));g.fillStyle=q;g.fillRect(-rx,-rx,2*rx,2*rx);g.restore()};
+const star=(x,y,r)=>{g.beginPath();for(let i=0;i<4;i++){const a=i*T/4-T/4,m=a+T/8,n=a+T/4;if(!i)g.moveTo(x+Math.cos(a)*r,y+Math.sin(a)*r);g.quadraticCurveTo(x+Math.cos(m)*r*.14,y+Math.sin(m)*r*.14,x+Math.cos(n)*r,y+Math.sin(n)*r)}g.fill()};
+const size=()=>{const d=Math.min(devicePixelRatio||1,2);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);draw(0)};
+const draw=dt=>{
+ t+=dt;const i=Math.floor(t/5)%R.length,[name,want]=R[i];col=col.map((c,k)=>c+(want[k]-c)*Math.min(1,dt*4));
+ const half=W<600?.17:.12,f=.5+.27*Math.sin(t*.9)+.09*Math.sin(t*2.3+1),me=down||performance.now()-mine<2500;
+ if(me)v+=((down?2.6:-2.6)-v*1.6)*dt;else v+=((f-b)*70-v*13)*dt;
+ b+=v*dt;if(b<half){b=half;v=Math.abs(v)*.25}if(b>1-half){b=1-half;v=-Math.abs(v)*.25}
+ const on=Math.abs(f-b)<half,say=me?(on?'You have it':'It is getting away'):'Hold to reel it yourself';if(hint.textContent!==say)hint.textContent=say;
+ g.fillStyle='#07060f';g.fillRect(0,0,W,H);glow(W*.78,H*.1,W*.6,H*.7,[70,50,150],.5);glow(W*.1,H*.95,W*.5,H*.5,col,.13);
+ for(const s of S){if(s.y<.5&&s.y>.08&&s.x*W<Math.max(W*.05,(W-1240)/2)+740)continue;g.fillStyle=`rgba(230,225,255,${.35+.4*Math.sin(t*1.3+s.p)**2})`;g.beginPath();g.arc(s.x*W,s.y*H,s.r,0,T);g.fill()}
+ const h=Math.max(64,Math.min(128,W*.085)),y=H*.69,L=(b-half)*W,w=half*2*W,X=f*W,Y=y+h/2;
+ g.fillStyle='#0f0d20';g.fillRect(-4,y,W+8,h);g.strokeStyle=rgb(col,.4);g.lineWidth=2;g.strokeRect(-4,y,W+8,h);
+ g.strokeStyle='rgba(255,255,255,.13)';g.beginPath();for(let k=1;k<12;k++){const x=W*k/12;g.moveTo(x,y);g.lineTo(x,y+12);g.moveTo(x,y+h-12);g.lineTo(x,y+h)}g.stroke();
+ glow(L+w/2,Y,w*.95,h*1.8,col,on?.5:.22);const q=g.createLinearGradient(0,y,0,y+h);q.addColorStop(0,rgb(col.map(c=>c+(255-c)*.4),1));q.addColorStop(1,rgb(col,1));g.fillStyle=q;g.globalAlpha=on?1:.6;g.beginPath();g.roundRect(L,y+9,w,h-18,18);g.fill();g.globalAlpha=1;
+ glow(X,Y,h*1.05,h*1.05,[255,255,255],.7);g.fillStyle='#fff';star(X,Y,h*.6);
+ g.font='600 18px "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif';g.fillStyle=rgb(col.map(c=>c+(255-c)*.5),1);g.textAlign='left';g.fillText(name,Math.max(W*.05,18,(W-1240)/2),y-20)};
+let live=true;const loop=n=>{const dt=Math.min(.033,(n-last)/1000||0),go=!still||down||performance.now()-mine<2500;last=n;if(seen&&(go||live)){draw(dt/2);draw(dt/2);live=go}requestAnimationFrame(loop)};
+const set=d=>{if(d||down)mine=performance.now();down=d};
+hold.addEventListener('pointerdown',e=>{if(e.button)return;hold.setPointerCapture(e.pointerId);set(true)});for(const k of['pointerup','pointercancel','blur'])hold.addEventListener(k,()=>set(false));
+hold.addEventListener('contextmenu',e=>e.preventDefault());hold.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();set(true)}});hold.addEventListener('keyup',()=>set(false));
+new ResizeObserver(size).observe(cv);new IntersectionObserver(e=>seen=e[0].isIntersecting).observe(cv);requestAnimationFrame(loop);
+}</script></body></html>

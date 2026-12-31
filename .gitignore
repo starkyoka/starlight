@@ -1,0 +1,5 @@
+target/
+dist/
+# Full-size trailer: over the GitHub file limit. The page uses docs/trailer.mp4.
+starlight-trailer.mp4
+starlight-preview.png
