@@ -1,4 +1,4 @@
-// A default blocky R6 character fishing off a dock at dusk, seen from the side. Plain WebGL 2, no libraries.
+// The default Roblox R6 rig fishing off a dock at dusk, seen from the side. rig.js holds its meshes. Plain WebGL 2, no libraries.
 (() => {
 const cv = document.getElementById('sky'), gl = cv.getContext('webgl2', {antialias: true, alpha: false, powerPreference: 'low-power'});
 if (!gl) return; // the CSS dusk gradient behind the canvas stays
@@ -29,7 +29,15 @@ const lathe = (pts, n = 28) => { const v = [], ix = []; for (let s = 0; s < pts.
   grid(v, ix, n + 1, 2, (i, j) => { const t = i / n * TAU, p = j ? b : a; return [cos(t) * p[0], p[1], sin(t) * p[0], cos(t) * nr / l, ny / l, sin(t) * nr / l]; }); } return shape(v, ix); };
 const ball = (() => { const v = [], ix = []; grid(v, ix, 25, 17, (i, j) => { const a = i / 24 * TAU, b = j / 16 * PI, p = [cos(a) * sin(b), cos(b), sin(a) * sin(b)]; return [...p, ...p]; }); return shape(v, ix); })();
 const stick = lathe([[0, -.5], [1, -.5], [1, .5], [0, .5]], 14);
-const head = lathe([[0, -.6], [.44, -.6], [.53, -.57], [.59, -.5], [.61, -.4], [.61, .4], [.59, .5], [.53, .57], [.44, .6], [0, .6]], 40);
+// --- the R6 rig: Roblox's meshes, and its Motor6D joints as [parent, C0, C1]
+const bytes = b => Uint8Array.from(atob(b), c => c.charCodeAt(0)).buffer, part = n => { const q = new Int16Array(bytes(RIG[n][0])), v = [], uv = []; for (let i = 0; i < q.length; i += 8) { for (let k = 0; k < 6; k++) v.push(q[i + k] / 8192); uv.push(q[i + 6] / 8192, q[i + 7] / 8192); } const s = shape(v, [...new Uint16Array(bytes(RIG[n][1]))]); gl.bindVertexArray(s.a); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(uv), gl.STATIC_DRAW); gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 0, 0); return s; };
+const PARTS = Object.fromEntries(['head', 'torso', 'larm', 'rarm', 'lleg', 'rleg'].map(n => [n, part(n)]));
+const cf = (x, y, z, ...m) => [m[0], m[3], m[6], 0, m[1], m[4], m[7], 0, m[2], m[5], m[8], 0, x, y, z, 1], flip = m => { const o = [m[0], m[4], m[8], 0, m[1], m[5], m[9], 0, m[2], m[6], m[10], 0]; return [...o, ...[0, 1, 2].map(i => -(o[i] * m[12] + o[4 + i] * m[13] + o[8 + i] * m[14])), 1]; };
+const RT = [0, 0, 1, 0, 1, 0, -1, 0, 0], LT = [0, 0, -1, 0, 1, 0, 1, 0, 0], NK = [-1, 0, 0, 0, 0, 1, 0, 1, 0];
+const JOINTS = {head: [cf(0, 1, 0, ...NK), cf(0, -.5, 0, ...NK)], rarm: [cf(1, .5, 0, ...RT), cf(-.5, .5, 0, ...RT)], larm: [cf(-1, .5, 0, ...LT), cf(.5, .5, 0, ...LT)], rleg: [cf(1, -1, 0, ...RT), cf(.5, 1, 0, ...RT)], lleg: [cf(-1, -1, 0, ...LT), cf(-.5, 1, 0, ...LT)]};
+const joint = (torso, n, a) => all(torso, JOINTS[n][0], rz(a), flip(JOINTS[n][1]));
+const face = gl.createTexture(); { const im = new Image(); im.onload = () => { gl.bindTexture(gl.TEXTURE_2D, face); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); gl.generateMipmap(gl.TEXTURE_2D); if (frozen !== null) draw(frozen); }; gl.bindTexture(gl.TEXTURE_2D, face); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); im.src = RIG.face; }
+let frozen = null;
 const pail = lathe([[0, 0], [.46, 0], [.6, .95], [.65, .95], [.65, 1], [.56, 1], [.44, .12], [0, .12]]), cone = lathe([[0, 1], [1, 0], [0, 0]], 9), tail = lathe([[0, 0], [1, 1], [0, .72]], 12);
 
 // --- shaders
@@ -42,10 +50,10 @@ if(stars>.5){vec2 u=vec2(atan(d.x,-d.z)*78.,d.y*90.);vec2 i=floor(u),f=fract(u)-
 return c;}`;
 const V3 = '#version 300 es\nprecision highp float;precision highp sampler2DShadow;';
 const program = (v, f) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const o = gl.createShader(t); gl.shaderSource(o, V3 + s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(o); gl.attachShader(p, o); } gl.linkProgram(p); const u = {}; for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); } return {p, u}; };
-const solid = program(`layout(location=0)in vec3 P;layout(location=1)in vec3 N;uniform mat4 VP,W,L;out vec3 w,n;out vec4 s;void main(){vec4 q=W*vec4(P,1);w=q.xyz;n=transpose(inverse(mat3(W)))*N;s=L*q;gl_Position=VP*q;}`,
-`in vec3 w,n;in vec4 s;uniform vec3 C,eye,lamp;uniform float glow,wood,clip;uniform sampler2DShadow S;${SKY}out vec4 o;void main(){if(w.y*clip<-.001)discard;vec3 N=normalize(n),E=normalize(eye-w);if(dot(N,E)<0.)N=-N;
+const solid = program(`layout(location=0)in vec3 P;layout(location=1)in vec3 N;layout(location=2)in vec2 U;uniform mat4 VP,W,L;out vec2 uv;out vec3 w,n;out vec4 s;void main(){uv=U;vec4 q=W*vec4(P,1);w=q.xyz;n=transpose(inverse(mat3(W)))*N;s=L*q;gl_Position=VP*q;}`,
+`in vec2 uv;in vec3 w,n;in vec4 s;uniform sampler2D Face;uniform float decal;uniform vec3 C,eye,lamp;uniform float glow,wood,clip;uniform sampler2DShadow S;${SKY}out vec4 o;void main(){if(w.y*clip<-.001)discard;vec3 N=normalize(n),E=normalize(eye-w);if(dot(N,E)<0.)N=-N;
 float sh=0.;vec3 q=s.xyz*.5+.5;for(int i=-1;i<2;i++)for(int j=-1;j<2;j++)sh+=texture(S,vec3(q.xy+vec2(i,j)*.0009,q.z-.0022));sh/=9.;if(max(abs(q.x-.5),abs(q.y-.5))>.49)sh=1.;
-vec3 c=C;if(wood>0.){float g=sin(w.x*3.+sin(w.z*21.)*1.3+sin(w.x*.7)*4.)*.5+.5;c*=.84+.16*g;}
+vec3 c=C;if(decal>0.){vec4 q=texture(Face,uv);c=mix(c,q.rgb,q.a);}if(wood>0.){float g=sin(w.x*3.+sin(w.z*21.)*1.3+sin(w.x*.7)*4.)*.5+.5;c*=.84+.16*g;}
 vec3 l=mix(vec3(.26,.22,.28),vec3(.42,.40,.60),N.y*.5+.5);l+=vec3(1.02,.90,.84)*max(dot(N,vec3(-.655,.436,.617)),0.)*(.25+.75*sh);
 vec3 k=lamp-w;float d=dot(k,k);l+=vec3(1.5,.78,.32)*max(dot(N,normalize(k))*.75+.25,0.)*9./(5.+d);
 float r=pow(1.-max(dot(N,E),0.),3.);c=c*l+r*vec3(.55,.38,.62)*.45*(N.y*.4+.6);c=mix(c,C,glow);
@@ -78,7 +86,7 @@ const resize = () => { const d = min(devicePixelRatio || 1, 1.75); cv.width = ma
 
 // --- the scene. He sits at the end of the dock facing -x; the water is y = 0.
 const TOP = 1.7, LAMP = [3.9, 5.15, -1.5], SPOT = [-6.7, .05, 1.5];
-const SKIN = [1, .82, .20], SHIRT = [.05, .42, .74], PANTS = [.62, .76, .26], CREAM = [.95, .88, .76], WOOD = [.50, .33, .27], DARK = [.07, .05, .10], CATCH = [[1, .55, .45], [.45, .85, 1], [1, .80, .35], [.75, .60, 1]];
+const SKIN = [.97, .81, .19], SHIRT = [.05, .42, .70], PANTS = [.64, .75, .28], CREAM = [.95, .88, .76], WOOD = [.50, .33, .27], DARK = [.07, .05, .10], CATCH = [[1, .55, .45], [.45, .85, 1], [1, .80, .35], [.75, .60, 1]];
 const fixed = []; { const put = (s, m, c, o = {}) => fixed.push({s, m, c, ...o});
   for (let i = 0; i < 17; i++) put(box(.86, .2, 5.3, .05), all(at(.35 + i * .93, TOP - .1, 0), ry((rnd() - .5) * .02)), mul(WOOD, .88 + rnd() * .26), {wood: 1});
   for (const z of [-2.1, 2.1]) put(box(16, .3, .3, .06), at(8, TOP - .36, z), mul(WOOD, .62), {wood: 1});
@@ -88,32 +96,31 @@ const fixed = []; { const put = (s, m, c, o = {}) => fixed.push({s, m, c, ...o})
   put(box(1.3, .62, .85, .09), all(at(5.6, TOP + .31, .9), ry(.25)), [.80, .36, .40]); put(box(1.34, .22, .89, .08), all(at(5.6, TOP + .7, .9), ry(.25)), [.93, .48, .48]); put(box(.3, .12, .95, .04), all(at(5.6, TOP + .58, .9), ry(.25)), CREAM);
   for (const [x, z, w, h, d] of [[-34, -74, 30, 8, 9], [4, -92, 44, 12, 10], [46, -78, 34, 9.5, 9], [-78, -70, 30, 7, 9], [84, -66, 30, 8, 9]]) put(ball, all(at(x, -1, z), size(w, h, d)), [.13, .12, .25]);
   put(ball, all(at(-15, -.5, -27), size(7.5, 1.7, 4)), [.20, .20, .28]); for (const [x, z, h] of [[-18.2, -27, 5.2], [-16, -28.4, 7.4], [-13.4, -27, 6], [-11.2, -27.6, 4.2]]) { put(stick, all(at(x, 1.2, z), size(.2, 2, .2)), mul(WOOD, .6)); for (let k = 0; k < 3; k++) put(cone, all(at(x, 1.5 + h * .22 * k, z), size(1.7 - k * .42, h * .42, 1.7 - k * .42)), [.12, .22 + k * .02, .27]); }
+  put(ball, all(at(20, -.5, -16), size(8, 1.9, 5)), [.20, .20, .28]); for (const [x, z, h] of [[15.5, -16, 5], [17.4, -17.5, 7.6], [19.6, -16, 6.2]]) { put(stick, all(at(x, 1.2, z), size(.2, 2, .2)), mul(WOOD, .6)); for (let k = 0; k < 3; k++) put(cone, all(at(x, 1.5 + h * .22 * k, z), size(1.7 - k * .42, h * .42, 1.7 - k * .42)), [.12, .22 + k * .02, .27]); }
+  for (let i = 0; i < 16; i++) { const x = -19 + rnd() * 5, h = 1.1 + rnd() * 1.6; put(stick, span([x, -.2, 1 + rnd() * 3], [x + (rnd() - .5) * .5, h, 2 + rnd()], .035), [.24, .36, .34]); if (i % 3 == 0) put(ball, all(at(x + .1, h, 2.4), size(.09, .32, .09)), [.34, .22, .20]); }
   for (const [x, z, s] of [[-3.6, -4.2, .62], [-4.6, -4.7, .42], [9.5, 4.3, .55]]) put(ball, all(at(x, .04, z), size(s, .035, s * .9)), [.20, .44, .36]);
 }
 const LOOP = 24;
 const pose = t => {
   const out = [], put = (s, m, c, o = {}) => out.push({s, m, c, ...o}), n = floor(t / LOOP), p = t % LOOP;
   const nib = ease(p, 13.2, 13.35) * (1 - ease(p, 13.5, 13.8)) * .5 + ease(p, 14.2, 14.3) * (1 - ease(p, 14.45, 14.7)) * .6, bite = ease(p, 15.1, 15.3) * (1 - ease(p, 17.1, 17.5)), lift = ease(p, 15.2, 15.9) * (1 - ease(p, 19.2, 20.4)), wind = ease(p, 20.6, 21.3) * (1 - ease(p, 21.35, 21.7)), cheer = ease(p, 18.9, 19.3) * (1 - ease(p, 20, 20.6));
-  const br = sin(t * 1.5), lean = .02 * br + .13 * lift + .10 * wind, body = all(at(1.1, TOP, 0), rz(-lean)), on = q => { const m = M(body, at(...q)); return [m[12], m[13], m[14]]; };
-  put(box(1, 2, 2, .05), M(body, at(0, 1 + .012 * br, 0)), SHIRT);
-  // he looks around, so you see the smile now and then
-  const turn = .62 + .30 * sin(t * .31) + .12 * sin(t * .73 + 1), hd = all(body, at(0, 2.6 + .02 * br, 0), ry(mix([turn], [.5], max(bite, lift))[0]), rz(.05 * sin(t * .5) - .10 * bite - .08 * lift), rx(.10 * cheer * sin(t * 9)));
-  put(head, hd, SKIN); const blink = 1 - .92 * max(0, 1 - abs((t + .7) % 4.3 - .1) / .09), face = (z, y, w, h) => { const a = z / .61; put(ball, all(hd, ry(a), at(-.605, y, 0), size(.022, h, w)), DARK); };
-  for (const z of [-.2, .2]) face(z, .13, .062, .125 * max(.1, blink) * (1 + .25 * bite)); for (let i = -7; i <= 7; i++) { const a = i / 7; face(a * .32, -.27 + a * a * .13, .034, .030 + .012 * (1 - a * a)); }
-  // stiff legs, straight out, bobbing a little
-  for (const s of [-1, 1]) put(box(2, 1, .98, .05), all(at(.62, TOP + .5, .5 * s), rz(-.035 - .035 * sin(t * 1.15 + (s > 0 ? 0 : 2.4))), at(-1, 0, 0)), PANTS);
+  const br = sin(t * 1.5), lean = .02 * br + .13 * lift + .10 * wind, arm = PI / 2 - .05 + .02 * br + .32 * lift + .5 * wind;
+  // Roblox's sitting pose: hips at 90 degrees. The torso leans from the seat.
+  const torso = all(at(1.1, TOP, 0), rz(-lean), at(0, 1.5, 0), ry(PI / 2)), larm = joint(torso, 'larm', -arm), yaw = .60 + .28 * sin(t * .31) + .12 * sin(t * .73 + 1);
+  put(PARTS.torso, torso, SHIRT); put(PARTS.head, M(joint(torso, 'head', mix([yaw], [.5], max(bite, lift))[0]), rx(.05 * sin(t * .5) + .10 * bite + .08 * lift)), SKIN, {decal: 1}); put(PARTS.larm, larm, SKIN);
+  for (const [n, s] of [['rleg', 1], ['lleg', -1]]) put(PARTS[n], joint(torso, n, s * (PI / 2 - lean + .03 * sin(t * 1.15 + s))), PANTS);
   // rod
-  const ang = .30 + .02 * sin(t * .9) + .24 * lift + .38 * wind - .10 * nib, arm = -.06 + .02 * br + .30 * lift + .55 * wind, sh = on([0, 1.5, 1.5]), grip = add(sh, [-cos(arm) * 1.3, sin(arm) * 1.3, 0]), dir = norm([-cos(ang), sin(ang), 0]), butt = add(grip, mul(dir, -.75)), load = .25 + 1.5 * bite + .5 * nib + .35 * lift;
+  const ang = .30 + .02 * sin(t * .9) + .24 * lift + .38 * wind - .10 * nib, gm = M(larm, at(0, -.8, 0)), grip = [gm[12], gm[13], gm[14]], dir = norm([-cos(ang), sin(ang), 0]), butt = add(grip, mul(dir, -.75)), load = .25 + 1.5 * bite + .5 * nib + .35 * lift;
   const rod = u => add(add(butt, mul(dir, 6.3 * u)), [0, -load * u * u * .8, 0]), tip = rod(1);
-  for (let i = 0; i < 12; i++) { const w = .068 - .0046 * i; put(stick, span(rod(i / 12), rod((i + 1.06) / 12), w), i < 2 ? CREAM : [.60, .38, .30]); } put(stick, span(rod(.0), rod(.2), .095), [.22, .16, .26]); const reel = add(rod(.19), [0, -.24, 0]); put(stick, span(add(reel, [0, 0, -.2]), add(reel, [0, 0, .2]), .2), [.80, .78, .90]); const cr = t * (bite > .1 || lift > .1 ? 9 : 0); put(ball, all(at(reel[0] + cos(cr) * .2, reel[1] + sin(cr) * .2, reel[2] + .34), size(.08)), CREAM);
-  // one arm holds the rod out, the other rests and then winds the reel
-  put(box(2, 1, .98, .05), all(at(...sh), rz(-arm), at(-.5, 0, 0)), SKIN); const a2 = -.62 + .03 * br + .5 * max(bite, lift) + .12 * sin(cr) * bite; put(box(2, 1, .98, .05), all(at(...on([0, 1.5, -1.5])), rz(-a2), at(-.5, 0, 0)), SKIN);
+  for (let i = 0; i < 12; i++) { const w = .085 - .0056 * i; put(stick, span(rod(i / 12), rod((i + 1.06) / 12), w), i < 2 ? CREAM : [.60, .38, .30]); } put(stick, span(rod(.0), rod(.2), .095), [.22, .16, .26]); const reel = add(rod(.19), [0, -.24, 0]); put(stick, span(add(reel, [0, 0, -.2]), add(reel, [0, 0, .2]), .2), [.80, .78, .90]); const cr = t * (bite > .1 || lift > .1 ? 9 : 0); put(ball, all(at(reel[0] + cos(cr) * .2, reel[1] + sin(cr) * .2, reel[2] + .34), size(.08)), CREAM);
+  // the other arm rests, then helps with the reel
+  put(PARTS.rarm, joint(torso, 'rarm', .95 + .03 * br + .55 * max(bite, lift) + .12 * sin(cr) * bite), SKIN);
   // what the line is holding: float, fish, then a new cast
   const wob = .05 * sin(t * 1.7), rest = [SPOT[0], .06 + wob - .34 * nib, SPOT[2]], run = [SPOT[0] + 1.6 * ease(p, 15.3, 17.2) + .35 * sin(t * 6) * bite, .02 - .3 * bite, SPOT[2] + .7 * sin(t * 4.1) * bite], hang = add(tip, [.15 * sin(t * 2.2), -1.3, .1 * sin(t * 1.9)]), bucket = [3.2, TOP + 1.9, 1.15];
   let F = rest, fish = 0; if (p >= 15.1) F = mix(rest, run, ease(p, 15.1, 15.3)); if (p >= 15.3) fish = ease(p, 15.3, 15.6);
   if (p >= 17.2) { const k = ease(p, 17.2, 18.7); F = mix(run, bucket, k); F[1] += 4.3 * k * (1 - k) * 2; F[2] += 2.0 * k * (1 - k) * 2; } if (p >= 18.7) { fish = 1 - ease(p, 18.75, 19.1); F = mix(bucket, hang, ease(p, 19.1, 20.3)); } if (p >= 21.45) { const k = min(1, (p - 21.45) / 1.15); F = mix(hang, rest, k); F[1] += 3.4 * k * (1 - k); }
   put(ball, all(at(...F), size(.19)), [1, .38, .40]); put(ball, all(at(F[0], F[1] + .09, F[2]), size(.165)), [1, .97, .95]); put(stick, span(F, add(F, [0, .42, 0]), .03), CREAM);
-  const top = add(F, [0, .4, 0]), sag = p > 15 && p < 19 ? .05 : .9; for (let i = 0, a = tip; i < 18; i++) { const u = (i + 1) / 18, b = mix(tip, top, u); b[1] -= sag * 4 * u * (1 - u) * .5; put(stick, span(a, b, .0125), [.86, .84, .95], {glow: .55, thin: 1}); a = b; }
+  const top = add(F, [0, .4, 0]), sag = p > 15 && p < 19 ? .05 : .9; for (let i = 0, a = tip; i < 18; i++) { const u = (i + 1) / 18, b = mix(tip, top, u); b[1] -= sag * 4 * u * (1 - u) * .5; put(stick, span(a, b, .018), [.86, .84, .95], {glow: .55, thin: 1}); a = b; }
   if (fish > .02 && p > 16.9) { const c = CATCH[n % 4], w = sin(t * 17) * .35 * (p < 18.7 ? 1 : .3), m = all(at(F[0], F[1] - .62, F[2]), rz(.1 + w * .3), ry(w), size(fish)); put(ball, all(m, size(.27, .52, .17)), c, {glow: .25}); put(tail, all(m, at(0, -.42, 0), rx(PI), size(.30, .42, .07)), mul(c, .85), {glow: .2}); for (const z of [-.14, .14]) put(ball, all(m, at(-.1, .26, z), size(.05)), DARK); }
   // lantern
   const sw = all(at(LAMP[0] - .1, 5.64, LAMP[2]), rz(.05 * sin(t * .9)), rx(.04 * sin(t * .7))); put(stick, all(sw, at(0, -.14, 0), size(.02, .3, .02)), DARK); put(stick, all(sw, at(0, -.32, 0), size(.27, .1, .27)), [.2, .15, .22]); put(ball, all(sw, at(0, -.62, 0), size(.27, .33, .27)), [1, .80 + .02 * sin(t * 7), .47], {glow: 1}); put(stick, all(sw, at(0, -.93, 0), size(.2, .08, .2)), [.2, .15, .22]);
@@ -122,15 +129,15 @@ const pose = t => {
 
 const MOON = norm([.104, .062, -1]), SUN = [-.655, .436, .617], LV = look(add(mul(SUN, 24), [0, 2, 0]), [0, 2, 0]), LP = [1 / 11, 0, 0, 0, 0, 1 / 11, 0, 0, 0, 0, -2 / 50, 0, 0, 0, -1, 1], LM = M(LP, LV);
 let mx = 0, my = 0, cx = 0, cy = 0;
-const items = (pr, list, skipThin) => { for (const q of list) { if (skipThin && q.thin) continue; gl.uniformMatrix4fv(pr.u.W, false, q.m); if (pr === solid) { gl.uniform3fv(pr.u.C, q.c); gl.uniform1f(pr.u.glow, q.glow || 0); gl.uniform1f(pr.u.wood, q.wood || 0); } gl.bindVertexArray(q.s.a); gl.drawElements(gl.TRIANGLES, q.s.n, gl.UNSIGNED_SHORT, 0); } };
+const items = (pr, list, skipThin) => { for (const q of list) { if (skipThin && q.thin) continue; gl.uniformMatrix4fv(pr.u.W, false, q.m); if (pr === solid) { gl.uniform3fv(pr.u.C, q.c); gl.uniform1f(pr.u.glow, q.glow || 0); gl.uniform1f(pr.u.wood, q.wood || 0); gl.uniform1f(pr.u.decal, q.decal || 0); } gl.bindVertexArray(q.s.a); gl.drawElements(gl.TRIANGLES, q.s.n, gl.UNSIGNED_SHORT, 0); } };
 const draw = t => {
   const W = cv.width, H = cv.height, a = W / H, tall = a < .95, {out, ring} = pose(t), list = fixed.concat(out);
-  const eye = [-1 + cx * 1.6 + .4 * sin(t * .11), 5.6 - cy * .9, 36], dist = tall ? 1.6 : 1, e = add([-1, 2.4, 0], mul(sub(eye, [-1, 2.4, 0]), dist)), V = look(e, [-1, 2.5, 0]), f = 1 / Math.tan((tall ? .36 : .30) / 2), near = .5, far = 320;
+  const eye = [-1 + cx * 1.6 + .4 * sin(t * .11), 5.6 - cy * .9, 36], dist = tall ? 1.6 : 1, e = add([-1, 2.4, 0], mul(sub(eye, [-1, 2.4, 0]), dist)), V = look(e, [-1, 2.5, 0]), f = 1 / Math.tan((tall ? .42 : .45) / 2), near = .5, far = 320;
   // slides the picture so he sits to the right of the words, or below them on a phone
-  const ox = tall ? .34 : .38 - max(0, 1.6 - a) * .25, oy = tall ? -.50 : -.40, P = [f / a, 0, 0, 0, 0, f, 0, 0, -ox, -oy, -(far + near) / (far - near), -1, 0, 0, -2 * far * near / (far - near), 0], VP = M(P, V);
+  const ox = tall ? .34 : .38 - max(0, 1.6 - a) * .25, oy = tall ? -.50 : -.36, P = [f / a, 0, 0, 0, 0, f, 0, 0, -ox, -oy, -(far + near) / (far - near), -1, 0, 0, -2 * far * near / (far - near), 0], VP = M(P, V);
   gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
   gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFb); gl.viewport(0, 0, SM, SM); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(depth.p); gl.uniformMatrix4fv(depth.u.L, false, LM); items(depth, list, true);
-  const scene = (vp, ey, clip) => { gl.useProgram(solid.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, shadow); gl.uniform1i(solid.u.S, 0); gl.uniformMatrix4fv(solid.u.VP, false, vp); gl.uniformMatrix4fv(solid.u.L, false, LM); gl.uniform3fv(solid.u.eye, ey); gl.uniform3fv(solid.u.lamp, [LAMP[0], LAMP[1] - .1, LAMP[2]]); gl.uniform3fv(solid.u.moon, MOON); gl.uniform1f(solid.u.clip, clip); items(solid, list); };
+  const scene = (vp, ey, clip) => { gl.useProgram(solid.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, shadow); gl.uniform1i(solid.u.S, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, face); gl.uniform1i(solid.u.Face, 1); gl.activeTexture(gl.TEXTURE0); gl.uniformMatrix4fv(solid.u.VP, false, vp); gl.uniformMatrix4fv(solid.u.L, false, LM); gl.uniform3fv(solid.u.eye, ey); gl.uniform3fv(solid.u.lamp, [LAMP[0], LAMP[1] - .1, LAMP[2]]); gl.uniform3fv(solid.u.moon, MOON); gl.uniform1f(solid.u.clip, clip); items(solid, list); };
   gl.bindFramebuffer(gl.FRAMEBUFFER, mirrorFb); gl.viewport(0, 0, mw, mh); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); scene(M(VP, size(1, -1, 1)), [e[0], -e[1], e[2]], 1);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.clear(gl.DEPTH_BUFFER_BIT);
   // sky: invert the projection by hand, the view is only a turn
@@ -146,5 +153,5 @@ addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { mx = e.c
 new ResizeObserver(() => { resize(); draw(t); }).observe(cv);
 new IntersectionObserver(e => seen = e[0].isIntersecting).observe(cv);
 cv.addEventListener('webglcontextlost', e => { e.preventDefault(); seen = false; cv.style.visibility = 'hidden'; });
-if (/[?&]t=/.test(location.search)) { t = +new URLSearchParams(location.search).get('t'); resize(); draw(t); window.sceneTest = (n = 60) => { const a = performance.now(); for (let i = 0; i < n; i++) draw(i * .4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); return (performance.now() - a) / n; }; } else if (!still) requestAnimationFrame(loop);
+if (/[?&]t=/.test(location.search)) { t = frozen = +new URLSearchParams(location.search).get('t'); resize(); draw(t); window.sceneTest = (n = 60) => { const a = performance.now(); for (let i = 0; i < n; i++) draw(i * .4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); return (performance.now() - a) / n; }; } else if (!still) requestAnimationFrame(loop);
 })();
