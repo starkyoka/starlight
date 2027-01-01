@@ -38,15 +38,18 @@ const JOINTS = {head: [cf(0, 1, 0, ...NK), cf(0, -.5, 0, ...NK)], rarm: [cf(1, .
 const joint = (torso, n, a) => all(torso, JOINTS[n][0], rz(a), flip(JOINTS[n][1]));
 const face = gl.createTexture(); { const im = new Image(); im.onload = () => { gl.bindTexture(gl.TEXTURE_2D, face); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); gl.generateMipmap(gl.TEXTURE_2D); if (frozen !== null) draw(frozen); }; gl.bindTexture(gl.TEXTURE_2D, face); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); im.src = RIG.face; }
 let frozen = null;
-const pail = lathe([[0, 0], [.46, 0], [.6, .95], [.65, .95], [.65, 1], [.56, 1], [.44, .12], [0, .12]]), cone = lathe([[0, 1], [1, 0], [0, 0]], 9), tail = lathe([[0, 0], [1, 1], [0, .72]], 12);
+const hat = lathe([[0, .50], [.50, .49], [.62, .42], [.69, .02], [1.10, -.17], [1.09, -.23], [.66, -.04]], 40), band = lathe([[.672, .20], [.70, .20], [.715, .03], [.68, .03]], 40), pail = lathe([[0, 0], [.46, 0], [.6, .95], [.65, .95], [.65, 1], [.56, 1], [.44, .12], [0, .12]]), cone = lathe([[0, 1], [1, 0], [0, 0]], 9), tail = lathe([[0, 0], [1, 1], [0, .72]], 12);
 
 // --- shaders
 const SKY = `
 uniform float T;uniform vec3 moon;
 float h21(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y);}
 vec3 sky(vec3 d,float stars){float y=max(d.y,0.);vec3 c=mix(vec3(.60,.36,.46),vec3(.27,.20,.44),smoothstep(0.,.07,y));c=mix(c,vec3(.085,.07,.20),smoothstep(.04,.19,y));c=mix(c,vec3(.03,.026,.085),smoothstep(.16,.5,y));
 float a=max(dot(d,moon),0.);c+=step(-.5,stars)*vec3(.95,.80,.86)*(pow(a,900.)*.5+pow(a,70.)*.16+pow(a,9.)*.10);c=mix(c,vec3(1.,.95,.90),smoothstep(.99976,.9998,a)*max(stars,0.));
 if(stars>.5){vec2 u=vec2(atan(d.x,-d.z)*78.,d.y*90.);vec2 i=floor(u),f=fract(u)-.5;float r=h21(i);vec2 o=(vec2(h21(i+7.),h21(i+13.))-.5)*.7;float s=smoothstep(.085*fract(r*91.)+.03,0.,length(f-o))*step(.62,r);c+=s*smoothstep(.05,.16,y)*(.45+.55*sin(T*1.4+r*80.)*sin(T*.6+r*31.))*vec3(.9,.9,1.);}
+float k=smoothstep(.02,.07,y)*(1.-smoothstep(.20,.34,y));if(k>0.){vec2 u=vec2(atan(d.x,-d.z)*7.+T*.022,d.y*34.);float n=.5*vn(u)+.3*vn(u*2.3+T*.03)+.2*vn(u*5.1);n=smoothstep(.50,.78,n)*k;c=mix(c,mix(vec3(.56,.40,.60),vec3(1.,.72,.72),pow(a,14.)),n*.55);}
+if(stars>.5){float q=floor(T/9.),s=fract(T/9.)*9.;vec2 u=vec2(atan(d.x,-d.z),d.y)-vec2(-.42+.5*h21(vec2(q,3.)),.30-.06*h21(vec2(q,9.)))-vec2(.30,-.09)*s;vec2 e=normalize(vec2(.30,-.09));float l=dot(u,e),w=abs(dot(u,vec2(-e.y,e.x)));c+=vec3(.9,.9,1.)*smoothstep(.0016,0.,w)*smoothstep(-.10,0.,l)*step(l,0.)*smoothstep(0.,.15,s)*smoothstep(.95,.5,s);}
 return c;}`;
 const V3 = '#version 300 es\nprecision highp float;precision highp sampler2DShadow;';
 const program = (v, f) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const o = gl.createShader(t); gl.shaderSource(o, V3 + s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(o); gl.attachShader(p, o); } gl.linkProgram(p); const u = {}; for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); } return {p, u}; };
@@ -86,7 +89,7 @@ const resize = () => { const d = min(devicePixelRatio || 1, 1.75); cv.width = ma
 
 // --- the scene. He sits at the end of the dock facing -x; the water is y = 0.
 const TOP = 1.7, LAMP = [3.9, 5.15, -1.5], SPOT = [-6.7, .05, 1.5];
-const SKIN = [.97, .81, .19], SHIRT = [.05, .42, .70], PANTS = [.64, .75, .28], CREAM = [.95, .88, .76], WOOD = [.50, .33, .27], DARK = [.07, .05, .10], CATCH = [[1, .55, .45], [.45, .85, 1], [1, .80, .35], [.75, .60, 1]];
+const SKIN = [.97, .81, .19], SHIRT = [.05, .42, .70], PANTS = [.16, .25, .44], SLEEVE = [.80, .30, .26], VEST = [.50, .47, .27], POCKET = [.40, .37, .20], BOOT = [.20, .31, .25], KHAKI = [.80, .71, .48], CREAM = [.95, .88, .76], WOOD = [.50, .33, .27], DARK = [.07, .05, .10], CATCH = [[1, .55, .45], [.45, .85, 1], [1, .80, .35], [.75, .60, 1]];
 const fixed = []; { const put = (s, m, c, o = {}) => fixed.push({s, m, c, ...o});
   for (let i = 0; i < 17; i++) put(box(.86, .2, 5.3, .05), all(at(.35 + i * .93, TOP - .1, 0), ry((rnd() - .5) * .02)), mul(WOOD, .88 + rnd() * .26), {wood: 1});
   for (const z of [-2.1, 2.1]) put(box(16, .3, .3, .06), at(8, TOP - .36, z), mul(WOOD, .62), {wood: 1});
@@ -97,9 +100,9 @@ const fixed = []; { const put = (s, m, c, o = {}) => fixed.push({s, m, c, ...o})
   for (const [x, z, w, h, d] of [[-34, -74, 30, 8, 9], [4, -92, 44, 12, 10], [46, -78, 34, 9.5, 9], [-78, -70, 30, 7, 9], [84, -66, 30, 8, 9]]) put(ball, all(at(x, -1, z), size(w, h, d)), [.13, .12, .25]);
   put(ball, all(at(-15, -.5, -27), size(7.5, 1.7, 4)), [.20, .20, .28]); for (const [x, z, h] of [[-18.2, -27, 5.2], [-16, -28.4, 7.4], [-13.4, -27, 6], [-11.2, -27.6, 4.2]]) { put(stick, all(at(x, 1.2, z), size(.2, 2, .2)), mul(WOOD, .6)); for (let k = 0; k < 3; k++) put(cone, all(at(x, 1.5 + h * .22 * k, z), size(1.7 - k * .42, h * .42, 1.7 - k * .42)), [.12, .22 + k * .02, .27]); }
   put(ball, all(at(20, -.5, -16), size(8, 1.9, 5)), [.20, .20, .28]); for (const [x, z, h] of [[15.5, -16, 5], [17.4, -17.5, 7.6], [19.6, -16, 6.2]]) { put(stick, all(at(x, 1.2, z), size(.2, 2, .2)), mul(WOOD, .6)); for (let k = 0; k < 3; k++) put(cone, all(at(x, 1.5 + h * .22 * k, z), size(1.7 - k * .42, h * .42, 1.7 - k * .42)), [.12, .22 + k * .02, .27]); }
-  for (let i = 0; i < 16; i++) { const x = -19 + rnd() * 5, h = 1.1 + rnd() * 1.6; put(stick, span([x, -.2, 1 + rnd() * 3], [x + (rnd() - .5) * .5, h, 2 + rnd()], .035), [.24, .36, .34]); if (i % 3 == 0) put(ball, all(at(x + .1, h, 2.4), size(.09, .32, .09)), [.34, .22, .20]); }
   for (const [x, z, s] of [[-3.6, -4.2, .62], [-4.6, -4.7, .42], [9.5, 4.3, .55]]) put(ball, all(at(x, .04, z), size(s, .035, s * .9)), [.20, .44, .36]);
 }
+const REEDS = Array.from({length: 30}, (_, i) => [(i < 20 ? -21 : 15) + rnd() * 7, 1.1 + rnd() * 1.8, (i < 20 ? .5 : 3.2) + rnd() * 3, rnd() * 6]);
 const LOOP = 24;
 const pose = t => {
   const out = [], put = (s, m, c, o = {}) => out.push({s, m, c, ...o}), n = floor(t / LOOP), p = t % LOOP;
@@ -107,14 +110,18 @@ const pose = t => {
   const br = sin(t * 1.5), lean = .02 * br + .13 * lift + .10 * wind, arm = PI / 2 - .05 + .02 * br + .32 * lift + .5 * wind;
   // Roblox's sitting pose: hips at 90 degrees. The torso leans from the seat.
   const torso = all(at(1.1, TOP, 0), rz(-lean), at(0, 1.5, 0), ry(PI / 2)), larm = joint(torso, 'larm', -arm), yaw = .60 + .28 * sin(t * .31) + .12 * sin(t * .73 + 1);
-  put(PARTS.torso, torso, SHIRT); put(PARTS.head, M(joint(torso, 'head', mix([yaw], [.5], max(bite, lift))[0]), rx(.05 * sin(t * .5) + .10 * bite + .08 * lift)), SKIN, {decal: 1}); put(PARTS.larm, larm, SKIN);
-  for (const [n, s] of [['rleg', 1], ['lleg', -1]]) put(PARTS[n], joint(torso, n, s * (PI / 2 - lean + .03 * sin(t * 1.15 + s))), PANTS);
+  const wear = (m, list) => { for (const [w, h, d, x, y, z, c, e] of list) put(box(w, h, d, e || .05), M(m, at(x, y, z)), c); };
+  put(PARTS.torso, torso, SLEEVE); wear(torso, [[2.08, 1.72, 1.1, 0, .1, 0, VEST], [2.12, .16, 1.14, 0, -.72, 0, POCKET], [.62, .5, .14, -.55, -.3, -.56, POCKET], [.62, .5, .14, .55, -.3, -.56, POCKET], [.5, .36, .12, -.55, .42, -.56, POCKET], [.12, .5, .6, -1.04, -.36, 0, POCKET], [.12, 1.7, .06, 0, .1, -.56, KHAKI, .02]]);
+  const head = M(joint(torso, 'head', mix([yaw], [.5], max(bite, lift))[0]), rx(.05 * sin(t * .5) + .10 * bite + .08 * lift)), cap = all(head, at(0, .40, .03), rx(.13)); put(PARTS.head, head, SKIN, {decal: 1}); put(hat, cap, KHAKI); put(band, cap, [.55, .20, .18]); put(ball, all(cap, at(-.52, .12, -.50), size(.09)), [1, .45, .2], {glow: .2}); put(ball, all(cap, at(-.60, .10, -.36), size(.05, .11, .05)), [.5, .9, 1], {glow: .2});
+  const sleeve = m => wear(m, [[1.07, 1.2, 1.07, 0, .43, 0, SLEEVE], [1.11, .16, 1.11, 0, -.16, 0, [.62, .21, .19]]]); put(PARTS.larm, larm, SKIN); sleeve(larm);
+  for (const [n, s] of [['rleg', 1], ['lleg', -1]]) { const m = joint(torso, n, s * (PI / 2 - lean - .02 + .10 * sin(t * 1.5 + s * 1.3))); put(PARTS[n], m, PANTS); wear(m, [[1.08, .95, 1.08, 0, -.5, 0, BOOT], [1.12, .14, 1.12, 0, -.06, 0, [.28, .40, .32]], [1.06, .5, .4, 0, -.72, -.62, BOOT, .12], [1.1, .14, 1.5, 0, -1.02, -.16, [.10, .12, .13]]]); }
   // rod
   const ang = .30 + .02 * sin(t * .9) + .24 * lift + .38 * wind - .10 * nib, gm = M(larm, at(0, -.8, 0)), grip = [gm[12], gm[13], gm[14]], dir = norm([-cos(ang), sin(ang), 0]), butt = add(grip, mul(dir, -.75)), load = .25 + 1.5 * bite + .5 * nib + .35 * lift;
   const rod = u => add(add(butt, mul(dir, 6.3 * u)), [0, -load * u * u * .8, 0]), tip = rod(1);
   for (let i = 0; i < 12; i++) { const w = .085 - .0056 * i; put(stick, span(rod(i / 12), rod((i + 1.06) / 12), w), i < 2 ? CREAM : [.60, .38, .30]); } put(stick, span(rod(.0), rod(.2), .095), [.22, .16, .26]); const reel = add(rod(.19), [0, -.24, 0]); put(stick, span(add(reel, [0, 0, -.2]), add(reel, [0, 0, .2]), .2), [.80, .78, .90]); const cr = t * (bite > .1 || lift > .1 ? 9 : 0); put(ball, all(at(reel[0] + cos(cr) * .2, reel[1] + sin(cr) * .2, reel[2] + .34), size(.08)), CREAM);
   // the other arm rests, then helps with the reel
-  put(PARTS.rarm, joint(torso, 'rarm', .95 + .03 * br + .55 * max(bite, lift) + .12 * sin(cr) * bite), SKIN);
+  const rarm = joint(torso, 'rarm', .95 + .05 * br + .55 * max(bite, lift) + .12 * sin(cr) * bite); put(PARTS.rarm, rarm, SKIN); sleeve(rarm);
+  REEDS.forEach(([x, h, z, o], i) => { const w = (.16 * sin(t * .9 + x * .35) + .07 * sin(t * 2.1 + o)) * h * .5, m = [x + w * .3, h * .5, z], e = [x + w, h, z]; put(stick, span([x, -.2, z], m, .04), [.24, .36, .34]); put(stick, span(m, e, .03), [.24, .36, .34]); if (i % 3 == 0) put(ball, all(at(...e), rz(-w * .4), size(.1, .34, .1)), [.34, .22, .20]); });
   // what the line is holding: float, fish, then a new cast
   const wob = .05 * sin(t * 1.7), rest = [SPOT[0], .06 + wob - .34 * nib, SPOT[2]], run = [SPOT[0] + 1.6 * ease(p, 15.3, 17.2) + .35 * sin(t * 6) * bite, .02 - .3 * bite, SPOT[2] + .7 * sin(t * 4.1) * bite], hang = add(tip, [.15 * sin(t * 2.2), -1.3, .1 * sin(t * 1.9)]), bucket = [3.2, TOP + 1.9, 1.15];
   let F = rest, fish = 0; if (p >= 15.1) F = mix(rest, run, ease(p, 15.1, 15.3)); if (p >= 15.3) fish = ease(p, 15.3, 15.6);
@@ -132,12 +139,12 @@ let mx = 0, my = 0, cx = 0, cy = 0;
 const items = (pr, list, skipThin) => { for (const q of list) { if (skipThin && q.thin) continue; gl.uniformMatrix4fv(pr.u.W, false, q.m); if (pr === solid) { gl.uniform3fv(pr.u.C, q.c); gl.uniform1f(pr.u.glow, q.glow || 0); gl.uniform1f(pr.u.wood, q.wood || 0); gl.uniform1f(pr.u.decal, q.decal || 0); } gl.bindVertexArray(q.s.a); gl.drawElements(gl.TRIANGLES, q.s.n, gl.UNSIGNED_SHORT, 0); } };
 const draw = t => {
   const W = cv.width, H = cv.height, a = W / H, tall = a < .95, {out, ring} = pose(t), list = fixed.concat(out);
-  const eye = [-1 + cx * 1.6 + .4 * sin(t * .11), 5.6 - cy * .9, 36], dist = tall ? 1.6 : 1, e = add([-1, 2.4, 0], mul(sub(eye, [-1, 2.4, 0]), dist)), V = look(e, [-1, 2.5, 0]), f = 1 / Math.tan((tall ? .42 : .45) / 2), near = .5, far = 320;
+  const eye = [-1 + cx * 1.6 + .4 * sin(t * .11), 5.6 - cy * .9, 36], dist = tall ? 1.6 : 1, e = add([-1, 2.4, 0], mul(sub(eye, [-1, 2.4, 0]), dist)), V = look(e, [-1, 2.5, 0]), f = 1 / Math.tan((tall ? .50 : .62) / 2), near = .5, far = 320;
   // slides the picture so he sits to the right of the words, or below them on a phone
-  const ox = tall ? .34 : .38 - max(0, 1.6 - a) * .25, oy = tall ? -.50 : -.36, P = [f / a, 0, 0, 0, 0, f, 0, 0, -ox, -oy, -(far + near) / (far - near), -1, 0, 0, -2 * far * near / (far - near), 0], VP = M(P, V);
+  const ox = tall ? .30 : .40 - max(0, 1.6 - a) * .25, oy = tall ? -.50 : -.38, P = [f / a, 0, 0, 0, 0, f, 0, 0, -ox, -oy, -(far + near) / (far - near), -1, 0, 0, -2 * far * near / (far - near), 0], VP = M(P, V);
   gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
   gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFb); gl.viewport(0, 0, SM, SM); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(depth.p); gl.uniformMatrix4fv(depth.u.L, false, LM); items(depth, list, true);
-  const scene = (vp, ey, clip) => { gl.useProgram(solid.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, shadow); gl.uniform1i(solid.u.S, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, face); gl.uniform1i(solid.u.Face, 1); gl.activeTexture(gl.TEXTURE0); gl.uniformMatrix4fv(solid.u.VP, false, vp); gl.uniformMatrix4fv(solid.u.L, false, LM); gl.uniform3fv(solid.u.eye, ey); gl.uniform3fv(solid.u.lamp, [LAMP[0], LAMP[1] - .1, LAMP[2]]); gl.uniform3fv(solid.u.moon, MOON); gl.uniform1f(solid.u.clip, clip); items(solid, list); };
+  const scene = (vp, ey, clip) => { gl.useProgram(solid.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, shadow); gl.uniform1i(solid.u.S, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, face); gl.uniform1i(solid.u.Face, 1); gl.activeTexture(gl.TEXTURE0); gl.uniformMatrix4fv(solid.u.VP, false, vp); gl.uniformMatrix4fv(solid.u.L, false, LM); gl.uniform3fv(solid.u.eye, ey); gl.uniform3fv(solid.u.lamp, [LAMP[0], LAMP[1] - .1, LAMP[2]]); gl.uniform3fv(solid.u.moon, MOON); gl.uniform1f(solid.u.clip, clip); gl.uniform1f(solid.u.T, t); items(solid, list); };
   gl.bindFramebuffer(gl.FRAMEBUFFER, mirrorFb); gl.viewport(0, 0, mw, mh); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); scene(M(VP, size(1, -1, 1)), [e[0], -e[1], e[2]], 1);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.clear(gl.DEPTH_BUFFER_BIT);
   // sky: invert the projection by hand, the view is only a turn
@@ -147,11 +154,12 @@ const draw = t => {
   gl.useProgram(water.p); gl.bindVertexArray(empty); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, mirror); gl.uniform1i(water.u.Q, 0); gl.uniformMatrix4fv(water.u.VP, false, VP); gl.uniform3fv(water.u.eye, e); gl.uniform3fv(water.u.lamp, LAMP); gl.uniform3fv(water.u.ring, ring); gl.uniform2f(water.u.R, W, H); gl.uniform1f(water.u.T, t); gl.uniform1f(water.u.fade, .13); gl.uniform3fv(water.u.moon, MOON); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false); gl.useProgram(mote.p); gl.bindVertexArray(motes); gl.uniformMatrix4fv(mote.u.VP, false, VP); gl.uniform1f(mote.u.T, t); gl.uniform1f(mote.u.px, H * f); gl.drawArrays(gl.POINTS, 0, 46); gl.depthMask(true); gl.disable(gl.BLEND);
 };
-let t = 3, last = 0, seen = true;
-const loop = n => { const dt = min(.05, (n - last) / 1000 || 0); last = n; if (seen) { t += dt; cx += (mx - cx) * min(1, dt * 2); cy += (my - cy) * min(1, dt * 2); draw(t); } requestAnimationFrame(loop); };
-addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { mx = e.clientX / innerWidth - .5; my = e.clientY / innerHeight - .5; } }, {passive: true});
+let t = 3, last = 0, seen = true, paused = false;
+const btn = document.getElementById('pause'); btn.hidden = false; btn.onclick = () => { paused = !paused; btn.textContent = paused ? 'Play' : 'Pause'; btn.setAttribute('aria-label', paused ? 'Play the animation' : 'Pause the animation'); };
+const loop = n => { const dt = min(.05, (n - last) / 1000 || 0); last = n; if (seen && !paused) { t += dt; cx += (mx - cx) * min(1, dt * 2); cy += (my - cy) * min(1, dt * 2); draw(t); } requestAnimationFrame(loop); };
+addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !still) { mx = e.clientX / innerWidth - .5; my = e.clientY / innerHeight - .5; } }, {passive: true});
 new ResizeObserver(() => { resize(); draw(t); }).observe(cv);
 new IntersectionObserver(e => seen = e[0].isIntersecting).observe(cv);
 cv.addEventListener('webglcontextlost', e => { e.preventDefault(); seen = false; cv.style.visibility = 'hidden'; });
-if (/[?&]t=/.test(location.search)) { t = frozen = +new URLSearchParams(location.search).get('t'); resize(); draw(t); window.sceneTest = (n = 60) => { const a = performance.now(); for (let i = 0; i < n; i++) draw(i * .4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); return (performance.now() - a) / n; }; } else if (!still) requestAnimationFrame(loop);
+if (/[?&]t=/.test(location.search)) { t = frozen = +new URLSearchParams(location.search).get('t'); resize(); draw(t); window.sceneTest = (n = 60) => { const a = performance.now(); for (let i = 0; i < n; i++) draw(i * .4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); return (performance.now() - a) / n; }; } else requestAnimationFrame(loop);
 })();
