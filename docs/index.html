@@ -5,56 +5,63 @@
 <link rel="canonical" href="https://starkyoka.github.io/starlight/"><meta property="og:type" content="website"><meta property="og:url" content="https://starkyoka.github.io/starlight/"><meta property="og:title" content="Starlight"><meta property="og:description" content="Casts, shakes and reels for you, with 16 rods built in."><meta property="og:image" content="https://starkyoka.github.io/starlight/poster.jpg"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'%3E%3Crect x='-10' y='-10' width='20' height='20' rx='5' fill='%230a0818'/%3E%3Cpath d='M0-8Q1-1 8 0 1 1 0 8-1 1-8 0-1-1 0-8' fill='%23fff'/%3E%3C/svg%3E">
 <style>
-:root{color-scheme:dark;--bg:#07060f;--ink:#f3f0ff;--dim:#b3accf;--line:#2b2645;--lit:#c9b0ff}
-*{box-sizing:border-box;min-width:0}html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+:root{color-scheme:dark;--a:200,150,255;--bg:#07060f;--ink:#f3f0ff;--dim:#b9b2d4;--line:#2f2a4b;--lit:#d3c0ff}
+*{box-sizing:border-box;min-width:0}html{scroll-behavior:smooth;background:var(--bg)}
+body{margin:0;color:var(--ink);font:17px/1.55 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+#sky{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
 h1,h2,h3{font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;line-height:1.08;margin:0;text-wrap:balance}
-h1{font-size:clamp(40px,6.4vw,84px);font-weight:650;letter-spacing:-.02em}h2{font-size:clamp(30px,3.6vw,46px);font-weight:620;letter-spacing:-.012em}h3{font-size:20px;font-weight:600}
-p{margin:0;max-width:62ch}a{color:var(--lit)}:focus-visible{outline:3px solid #fff;outline-offset:3px}
-.band{padding-inline:max(5vw,18px);padding-block:clamp(56px,8vw,112px)}.in{max-width:1240px;margin:auto}
-nav{position:absolute;inset:0 0 auto;z-index:2;display:flex;align-items:center;gap:8px 26px;flex-wrap:wrap;padding:20px max(5vw,18px,(100% - 1240px)/2)}
+h1{font-size:clamp(42px,5.4vw,76px);font-weight:650;letter-spacing:-.02em}h2{font-size:clamp(30px,3.6vw,46px);font-weight:620;letter-spacing:-.012em}h3{font-size:20px;font-weight:600}
+p{margin:0;max-width:62ch}a{color:var(--lit)}:focus-visible{outline:3px solid #fff;outline-offset:3px}button{font:inherit;color:inherit;cursor:pointer}
+.band{padding-inline:max(5vw,18px);padding-block:clamp(56px,7vw,100px)}.in{max-width:1240px;margin:auto}.sub{color:var(--dim)}h2+.sub{margin-top:14px}
+nav{display:flex;align-items:center;gap:4px 26px;flex-wrap:wrap;padding:20px max(5vw,18px,(100% - 1240px)/2)}
 nav b{margin-right:auto;font-weight:600;letter-spacing:.2em}nav a{color:var(--ink);text-decoration:none;padding:10px 0}nav a:hover{text-decoration:underline;text-underline-offset:5px}
-.hero{position:relative;background:linear-gradient(#08071a 10%,#1a1438 40%,#6d4566 62%,#141230 64%,#07060f);height:max(620px,100svh);max-height:1000px;overflow:hidden}
-.hero canvas{position:absolute;inset:0;width:100%;height:100%}
-.say{position:relative;padding:clamp(104px,17vh,170px) max(5vw,18px) 0;pointer-events:none}.say>div{max-width:1240px;margin:auto}.say p{font-size:clamp(18px,1.7vw,22px);color:#d6d0ec;margin:18px 0 28px}
-.go{display:flex;gap:12px;flex-wrap:wrap}.go a{pointer-events:auto;min-height:50px;display:inline-flex;align-items:center;padding:0 24px;border-radius:14px;font-weight:600;text-decoration:none}
-.big{background:#fff;color:#0b0818}.big:hover{background:var(--lit)}.alt{color:#fff;border:1px solid #6b6391;background:#0a0818b0}.alt:hover{border-color:#fff}
-#pause{position:absolute;right:max(5vw,18px);bottom:22px;z-index:2;min-height:44px;padding:0 16px;border:1px solid #6b6391;border-radius:12px;background:#0a0818b0;color:var(--dim);font:inherit;font-size:15px;cursor:pointer}#pause:hover{color:#fff;border-color:#fff}#pause[hidden]{display:none}
+.hero{min-height:min(100svh,900px);display:flex;flex-direction:column}
+.top{flex:1;width:100%;max-width:1240px;margin:auto;display:grid;grid-template-columns:1fr 1.05fr;gap:clamp(24px,4vw,64px);align-items:center;padding-bottom:40px}
+.hero>.wrap{flex:1;display:flex;padding-inline:max(5vw,18px)}.top p{font-size:clamp(18px,1.5vw,21px);color:#d6d0ec;margin:20px 0 28px}
+.go{display:flex;gap:12px;flex-wrap:wrap}.go a{min-height:50px;display:inline-flex;align-items:center;padding:0 24px;border-radius:14px;font-weight:600;text-decoration:none}
+.big{background:#fff;color:#0b0818}.big:hover{background:rgb(var(--a))}.alt{color:#fff;border:1px solid #6b6391;background:#0a0818b0}.alt:hover{border-color:#fff}
+.map{width:min(100%,64svh,560px);margin:auto}#star{position:relative;aspect-ratio:1}#star button{position:absolute;width:44px;height:44px;margin:-22px;padding:0;border:0;border-radius:50%;background:none}
+.map output{display:block;text-align:center;min-height:84px}.map output b{display:block;font-size:22px;font-weight:600}.map output span{color:var(--dim)}
+#app{display:grid;grid-template-columns:236px 1fr;gap:14px;margin-top:36px;padding:16px;border-radius:22px;background:#0a0918e8;border:1px solid var(--line);box-shadow:0 0 120px rgba(var(--a),.16)}
+#list{height:600px;overflow-y:auto;display:grid;gap:4px;padding:3px;align-content:start;scrollbar-width:thin;scrollbar-color:#4a4370 transparent}
+#list button{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 14px;border:1px solid transparent;border-radius:12px;background:#b9b4ff14;text-align:left;font-size:15.5px;white-space:nowrap}
+#list button:hover{background:#b9b4ff26}#list button[aria-pressed=true]{border-color:rgb(var(--c));background:rgba(var(--c),.2)}#list svg{width:20px;flex:none;fill:rgb(var(--c))}
+#play{position:relative;height:600px;border-radius:16px;background:#b9b4ff0a;overflow:hidden}#play canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}
+#head{position:absolute;inset:22px 24px auto;pointer-events:none}#head h3{font-size:26px}#head p{color:var(--dim);margin-top:6px;font-size:16px}
+#orb{position:absolute;left:50%;top:216px;width:156px;height:156px;margin:-78px;border:0;border-radius:50%;background:none;padding:48px 0 0;font-weight:700;letter-spacing:.06em}
+#say{position:absolute;left:0;right:0;top:336px;text-align:center;pointer-events:none}#say span{display:inline-block;padding:3px 18px;border-radius:20px;background:#2a264a;font-size:15px}
+#nums{position:absolute;inset:auto 24px 52px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center;pointer-events:none}#nums div{background:#b9b4ff12;border-radius:12px;padding:8px 4px}#nums b{display:block;font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}#nums span{font-size:14px;color:var(--dim)}
+#play small{position:absolute;inset:auto 24px 16px;color:var(--dim);font-size:14px;text-align:center}
 video{display:block;width:100%;aspect-ratio:16/9;border-radius:18px;background:#000}
-.rods{background:#0d0b1b}ul{list-style:none;margin:0;padding:0}
-.sp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:34px 40px;margin:40px 0 56px}
-.sp li::before,.pl li::before{content:"";display:block;height:14px;border-radius:7px;border:1px solid var(--line);margin-bottom:14px;background:linear-gradient(var(--c),var(--c)) var(--p,30%) 50%/34% 8px no-repeat}
-.sp li:nth-child(2n){--p:72%}.sp li:nth-child(3n){--p:8%}.sp li:nth-child(5n){--p:92%}.sp p{color:var(--dim);margin-top:6px}
-.pl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:26px 32px;margin-top:24px}.pl h3{font-size:17px;font-weight:500}.pl li:nth-child(2n){--p:80%}.pl li:nth-child(3n){--p:50%}
-.sub{color:var(--dim)}
-.two{display:grid;grid-template-columns:1fr 1.25fr;gap:clamp(32px,5vw,80px);align-items:center}.two img{width:100%;height:auto;display:block;border-radius:16px}
-ol{margin:30px 0 0;padding:0;list-style:none;display:grid;gap:24px}ol p{color:var(--dim);margin-top:4px}
+ol{margin:40px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:32px 40px}ol p{color:var(--dim);margin-top:8px}
 kbd{font:600 .86em "Segoe UI",system-ui,sans-serif;border:1px solid #6b6391;border-bottom-width:3px;border-radius:6px;padding:1px 8px;color:var(--ink)}
 .qa{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:36px 64px;margin-top:36px}.qa p{color:var(--dim);margin-top:8px}
-.end{background:linear-gradient(#0d0b1b,#2a1c55);text-align:center}.end .go{justify-content:center;margin-top:28px}.end small{display:block;margin-top:56px;font-size:14px;color:#c2b9e2}
-@media(max-width:820px){.two{grid-template-columns:1fr}.two img{order:-1}}@media(max-width:520px){nav b{width:100%}nav{gap:0 22px}.say{padding-top:132px}}
+.solid{background:#0b0919d9}.end{text-align:center;background:linear-gradient(transparent,rgba(var(--a),.2))}.end .go{justify-content:center;margin-top:28px}.end small{display:block;margin-top:56px;font-size:14px;color:#c9c1e6}
+@media(max-width:860px){.top{grid-template-columns:1fr;padding-top:24px}.map{width:min(100%,420px)}#app{grid-template-columns:minmax(0,1fr);padding:10px}#list{height:auto;display:flex;overflow:auto hidden;padding-bottom:8px}#list button{flex:none}}
+@media(max-width:520px){nav b{width:100%}nav{gap:0 22px}#head{inset-inline:16px}#nums{inset:auto 12px 66px}#play small{bottom:12px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
-</style></head><body>
-<header class="hero"><canvas id="sky" aria-hidden="true"></canvas>
-<nav aria-label="Main"><b>STARLIGHT</b><a href="#trailer">Trailer</a><a href="#rods">Rods</a><a href="#start">Get started</a><a href="https://github.com/starkyoka/starlight">GitHub</a></nav>
-<button id="pause" hidden aria-label="Pause the animation">Pause</button>
-<div class="say"><div><h1>Kick back. Starlight's got it.</h1><p>Starlight casts, shakes and reels for you. 16 rods are built in, and you can add your own.</p>
-<div class="go"><a class="big" href="download/starlight.exe" download>Download for Windows</a><a class="alt" href="#trailer">Watch the trailer</a></div></div></div></header>
+</style></head><body><canvas id="sky" aria-hidden="true"></canvas>
+<header class="hero">
+<nav aria-label="Main"><b>STARLIGHT</b><a href="#rods">Try it</a><a href="#trailer">Trailer</a><a href="#start">Get started</a><a href="https://github.com/starkyoka/starlight">GitHub</a></nav>
+<div class="wrap"><div class="top"><div><h1>Kick back. Starlight's got it.</h1><p>Starlight casts, shakes and reels for you. 16 rods are built in, and you can add your own.</p>
+<div class="go"><a class="big" href="download/starlight.exe" download>Download for Windows</a><a class="alt" href="#rods">Try it here</a></div><p class="sub" style="font-size:16px;margin:26px 0 0">Tap a star to pick a rod, or tap the empty sky to hang your own.</p></div>
+<div class="map"><div id="star" role="group" aria-label="Built-in rods"></div><output id="info" aria-live="polite"><b>Stellarwave</b><span>Clicks the zodiac signs in order while it reels.</span></output></div></div></div></header>
 <main>
-<section class="band" id="trailer"><div class="in"><h2 style="margin-bottom:28px">See it in 47 seconds</h2><video controls playsinline preload="none" poster="poster.jpg" src="trailer.mp4?v=3" aria-label="Starlight trailer"></video><p class="sub" style="margin-top:14px;font-size:15px">The rod scenes are animated, and the numbers in the launcher are examples. Music: “White Ball” by Miracle Musical.</p></div></section>
-<section class="band rods" id="rods"><div class="in"><h2>It knows each rod's minigame</h2><ul class="sp"><li style="--c:rgb(126,190,140)"><h3>Black Fairy</h3><p>Presses your strike key when the marker reaches the center.</p></li><li style="--c:rgb(255,150,205)"><h3>Fabulous</h3><p>Keeps hold of the bar when it pops and grows.</p></li><li style="--c:rgb(190,160,255)"><h3>Lullaby</h3><p>Clicks the beats as they light up, in the melody you pick.</p></li><li style="--c:rgb(60,255,150)"><h3>Noiseform</h3><p>Remembers the symbol that flashed and takes the bar to that zone.</p></li><li style="--c:rgb(190,160,255)"><h3>Pinion's Aria</h3><p>Slides under falling music notes, then goes back to the fish.</p></li><li style="--c:rgb(255,70,70)"><h3>Ruinous Oath</h3><p>Stays on the fish while the bar turns red and shrinks.</p></li><li style="--c:rgb(200,150,255)"><h3>Stellarwave</h3><p>Clicks the zodiac signs in order while it reels.</p></li></ul>
-<h3>These follow the fish with the bar</h3><ul class="pl"><li style="--c:rgb(255,190,80)"><h3>Astraeus Serenade</h3></li><li style="--c:rgb(170,90,255)"><h3>Castbound</h3></li><li style="--c:rgb(255,95,60)"><h3>Godbreaker</h3></li><li style="--c:rgb(70,230,150)"><h3>Hades' Scythe</h3></li><li style="--c:rgb(110,120,255)"><h3>Halibut Harpoon</h3></li><li style="--c:rgb(255,225,150)"><h3>Masterline</h3></li><li style="--c:rgb(150,200,90)"><h3>Plaguereaver</h3></li><li style="--c:rgb(255,45,60)"><h3>Tryhard</h3></li><li style="--c:rgb(110,255,90)"><h3>Verdant Oath</h3></li></ul></div></section>
-<section class="band" id="start"><div class="in two"><div><h2>Start fishing</h2><ol>
+<section class="band" id="rods"><div class="in"><h2>Be the fish</h2><p class="sub">Pick a rod and press start. Then move along the bar and try to get away.</p>
+<div id="app"><div id="list" role="group" aria-label="Choose a rod"></div>
+<div id="play"><canvas id="reel" aria-hidden="true"></canvas><div id="head"><h3></h3><p></p></div><button id="orb" aria-pressed="false">START</button><div id="say"><span>Ready</span></div>
+<div id="nums"><div><b id="n1">0</b><span>Reels</span></div><div><b id="n2">0</b><span>Casts</span></div><div><b id="n3">0:00</b><span>Time</span></div></div><small>This is a demo in your browser. The real one plays Roblox.</small></div></div></div></section>
+<section class="band solid" id="trailer"><div class="in"><h2 style="margin-bottom:28px">See it in 47 seconds</h2><video controls playsinline preload="none" poster="poster.jpg" src="trailer.mp4?v=3" aria-label="Starlight trailer"></video><p class="sub" style="margin-top:14px;font-size:15px">The rod scenes are animated, and the numbers in the launcher are examples. Music: “White Ball” by Miracle Musical.</p></div></section>
+<section class="band" id="start"><div class="in"><h2>Start fishing</h2><ol>
 <li><h3>Get ready in Roblox</h3><p>Equip your rod and face the water. In Roblox settings, turn on UI Navigation Toggle, which uses the <kbd>\</kbd> key.</p></li>
 <li><h3>Pick the same rod in Starlight</h3><p>Drag the ones you use most to the top of the list.</p></li>
 <li><h3>Press <kbd>F6</kbd></h3><p>Press it again to stop, even while Starlight is minimized.</p></li>
-<li><h3>Rod not listed?</h3><p>Choose Add my own rod, press <kbd>F7</kbd> during a reel, then click your bar and the fish in the capture.</p></li></ol></div>
-<img src="launcher.png" width="1080" height="700" loading="lazy" alt="The Starlight launcher with the rod list on the left and Stellarwave reeling"></div></section>
-<section class="band rods"><div class="in"><h2>Before you download</h2><div class="qa">
+<li><h3>Rod not listed?</h3><p>Choose Add my own rod, press <kbd>F7</kbd> during a reel, then click your bar and the fish in the capture.</p></li></ol></div></section>
+<section class="band solid"><div class="in"><h2>Before you download</h2><div class="qa">
 <div><h3>What does it do to the game?</h3><p>It looks at the screen and sends normal mouse clicks and key presses. It doesn't read the game's memory or inject anything. You can <a href="https://github.com/starkyoka/starlight">read the code</a>.</p></div>
 <div><h3>Can I get banned for using it?</h3><p>Nobody can promise you won't. It plays the game for you, and Roblox and Fisch decide what they allow, so use it at your own risk.</p></div>
 <div><h3>Why does Windows warn me?</h3><p>The app isn't signed, so Windows may say the publisher is unknown. To open it anyway, choose More info, then Run anyway.</p></div>
 <div><h3>Does every rod work perfectly?</h3><p>Not yet. This is an early version, tested mostly on recordings and simulated reels. If a rod misses, you can copy it and adjust its colors and tuning under Set up.</p></div></div></div></section>
 </main>
 <footer class="band end"><h2>Ready to fish?</h2><div class="go"><a class="big" href="download/starlight.exe" download>Download for Windows</a></div><small>Starlight is a fan project. It isn't made or endorsed by Roblox or the makers of Fisch.</small></footer>
-<script src="rig.js?v=1"></script><script src="scene.js?v=4"></script></body></html>
+<script src="site.js?v=1"></script></body></html>
