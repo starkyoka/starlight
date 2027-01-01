@@ -104,6 +104,7 @@ impl Io for &mut Game<'_> {
         self.down = down;
     }
     fn aim(&mut self, _: f32, _: f32) {}
+    fn hold(&mut self, _: Key, _: bool) {}
     fn tap(&mut self, k: Key) {
         if self.stage == 1 && k == Key::Enter {
             self.presses += 1;
@@ -237,6 +238,7 @@ impl Io for &mut Signs<'_> {
         self.down = down;
     }
     fn aim(&mut self, x: f32, y: f32) { self.cursor = (x, y); }
+    fn hold(&mut self, _: Key, _: bool) {}
     fn tap(&mut self, _: Key) {}
 }
 
@@ -485,6 +487,7 @@ impl Io for &mut Stage<'_> {
     }
     fn mouse(&mut self, down: bool) { self.down = down; }
     fn aim(&mut self, _: f32, _: f32) {}
+    fn hold(&mut self, _: Key, _: bool) {}
     fn tap(&mut self, _: Key) {}
 }
 

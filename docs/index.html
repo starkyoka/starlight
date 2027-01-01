@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Starlight</title>
-<meta name="description" content="Starlight is a Fisch macro for Windows with 16 rods built in, and you can add your own.">
-<link rel="canonical" href="https://starkyoka.github.io/starlight/"><meta property="og:type" content="website"><meta property="og:url" content="https://starkyoka.github.io/starlight/"><meta property="og:title" content="Starlight"><meta property="og:description" content="Casts, shakes and reels for you, with 16 rods built in."><meta property="og:image" content="https://starkyoka.github.io/starlight/poster.jpg"><meta name="twitter:card" content="summary_large_image">
+<meta name="description" content="Starlight is a Roblox macro launcher for Windows, with 16 Fisch rods and early macros for RELL Seas.">
+<link rel="canonical" href="https://starkyoka.github.io/starlight/"><meta property="og:type" content="website"><meta property="og:url" content="https://starkyoka.github.io/starlight/"><meta property="og:title" content="Starlight"><meta property="og:description" content="A Roblox macro launcher with 16 Fisch rods and early macros for RELL Seas."><meta property="og:image" content="https://starkyoka.github.io/starlight/poster.jpg"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'%3E%3Crect x='-10' y='-10' width='20' height='20' rx='5' fill='%230a0818'/%3E%3Cpath d='M0-8Q1-1 8 0 1 1 0 8-1 1-8 0-1-1 0-8' fill='%23fff'/%3E%3C/svg%3E">
 <style>
 :root{color-scheme:dark;--a:200,150,255;--bg:#07060f;--ink:#f3f0ff;--dim:#b9b2d4;--line:#2f2a4b;--lit:#d3c0ff}
@@ -37,13 +37,14 @@ ol{margin:40px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:
 kbd{font:600 .86em "Segoe UI",system-ui,sans-serif;border:1px solid #6b6391;border-bottom-width:3px;border-radius:6px;padding:1px 8px;color:var(--ink)}
 .qa{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:36px 64px;margin-top:36px}.qa p{color:var(--dim);margin-top:8px}
 .solid{background:#0b0919d9}.end{text-align:center;background:linear-gradient(transparent,rgba(var(--a),.2))}.end .go{justify-content:center;margin-top:28px}.end small{display:block;margin-top:56px;font-size:14px;color:#c9c1e6}
-@media(max-width:860px){.top{grid-template-columns:1fr;padding-top:24px}.map{width:min(100%,420px)}#app{grid-template-columns:minmax(0,1fr);padding:10px}#list{height:auto;display:flex;overflow:auto hidden;padding-bottom:8px}#list button{flex:none}}
+.pair{display:grid;grid-template-columns:1fr 1.5fr;gap:clamp(32px,5vw,72px);align-items:center}.pair h3{margin-top:28px}.pair p{color:var(--dim);margin-top:8px}.pair img{width:100%;height:auto;display:block;border-radius:16px;border:1px solid var(--line)}
+@media(max-width:860px){.pair{grid-template-columns:minmax(0,1fr)}.top{grid-template-columns:1fr;padding-top:24px}.map{width:min(100%,420px)}#app{grid-template-columns:minmax(0,1fr);padding:10px}#list{height:auto;display:flex;overflow:auto hidden;padding-bottom:8px}#list button{flex:none}}
 @media(max-width:520px){nav b{width:100%}nav{gap:0 22px}#head{inset-inline:16px}#nums{inset:auto 12px 66px}#play small{bottom:12px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style></head><body><canvas id="sky" aria-hidden="true"></canvas>
 <header class="hero">
-<nav aria-label="Main"><b>STARLIGHT</b><a href="#rods">Try it</a><a href="#trailer">Trailer</a><a href="#start">Get started</a><a href="https://github.com/starkyoka/starlight">GitHub</a></nav>
-<div class="wrap"><div class="top"><div><h1>Kick back. Starlight's got it.</h1><p>Starlight casts, shakes and reels for you. 16 rods are built in, and you can add your own.</p>
+<nav aria-label="Main"><b>STARLIGHT</b><a href="#rods">Try it</a><a href="#games">Games</a><a href="#trailer">Trailer</a><a href="#start">Get started</a><a href="https://github.com/starkyoka/starlight">GitHub</a></nav>
+<div class="wrap"><div class="top"><div><h1>Kick back. Starlight's got it.</h1><p>Starlight plays the fishing minigames for you. It knows 16 Fisch rods, and has early macros for RELL Seas.</p>
 <div class="go"><a class="big" href="download/starlight.exe" download>Download for Windows</a><a class="alt" href="#rods">Try it here</a></div><p class="sub" style="font-size:16px;margin:26px 0 0">Tap a star to pick a rod, or tap the empty sky to hang your own.</p></div>
 <div class="map"><div id="star" role="group" aria-label="Built-in rods"></div><output id="info" aria-live="polite"><b>Stellarwave</b><span>Clicks the zodiac signs in order while it reels.</span></output></div></div></div></header>
 <main>
@@ -51,17 +52,21 @@ kbd{font:600 .86em "Segoe UI",system-ui,sans-serif;border:1px solid #6b6391;bord
 <div id="app"><div id="list" role="group" aria-label="Choose a rod"></div>
 <div id="play"><canvas id="reel" aria-hidden="true"></canvas><div id="head"><h3></h3><p></p></div><button id="orb" aria-pressed="false">START</button><div id="say"><span>Ready</span></div>
 <div id="nums"><div><b id="n1">0</b><span>Reels</span></div><div><b id="n2">0</b><span>Casts</span></div><div><b id="n3">0:00</b><span>Time</span></div></div><small>This is a demo in your browser. The real one plays Roblox.</small></div></div></div></section>
-<section class="band solid" id="trailer"><div class="in"><h2 style="margin-bottom:28px">See it in 47 seconds</h2><video controls playsinline preload="none" poster="poster.jpg" src="trailer.mp4?v=3" aria-label="Starlight trailer"></video><p class="sub" style="margin-top:14px;font-size:15px">The rod scenes are animated, and the numbers in the launcher are examples. Music: “White Ball” by Miracle Musical.</p></div></section>
-<section class="band" id="start"><div class="in"><h2>Start fishing</h2><ol>
+<section class="band" id="games"><div class="in pair"><div><h2>Pick your game</h2>
+<h3>Fisch</h3><p>16 rods, and seven of them have special moves that Starlight plays too. You can also add your own rod.</p>
+<h3>RELL Seas</h3><p>It isn't out yet, so these five were built from the trailers and may need fixing on release day: fishing, cooking, lockpicking, Chef Slicer, and chopping, mining and digging.</p></div>
+<img src="menu.png?v=1" width="1080" height="700" loading="lazy" alt="Starlight's menu with a card for Fisch and a card for RELL Seas"></div></section>
+<section class="band solid" id="trailer"><div class="in"><h2 style="margin-bottom:28px">See it in 47 seconds</h2><video controls playsinline preload="none" poster="poster.jpg" src="trailer.mp4?v=3" aria-label="Starlight trailer"></video><p class="sub" style="margin-top:14px;font-size:15px">It was made before the game menu. The rod scenes are animated, and the numbers in the launcher are examples. Music: “White Ball” by Miracle Musical.</p></div></section>
+<section class="band" id="start"><div class="in"><h2>Start fishing in Fisch</h2><ol>
 <li><h3>Get ready in Roblox</h3><p>Equip your rod and face the water. In Roblox settings, turn on UI Navigation Toggle, which uses the <kbd>\</kbd> key.</p></li>
-<li><h3>Pick the same rod in Starlight</h3><p>Drag the ones you use most to the top of the list.</p></li>
+<li><h3>Pick the same rod</h3><p>Choose Fisch in Starlight, then your rod. Drag the ones you use most to the top of the list.</p></li>
 <li><h3>Press <kbd>F6</kbd></h3><p>Press it again to stop, even while Starlight is minimized.</p></li>
 <li><h3>Rod not listed?</h3><p>Choose Add my own rod, press <kbd>F7</kbd> during a reel, then click your bar and the fish in the capture.</p></li></ol></div></section>
 <section class="band solid"><div class="in"><h2>Before you download</h2><div class="qa">
 <div><h3>What does it do to the game?</h3><p>It looks at the screen and sends normal mouse clicks and key presses. It doesn't read the game's memory or inject anything. You can <a href="https://github.com/starkyoka/starlight">read the code</a>.</p></div>
-<div><h3>Can I get banned for using it?</h3><p>Nobody can promise you won't. It plays the game for you, and Roblox and Fisch decide what they allow, so use it at your own risk.</p></div>
+<div><h3>Can I get banned for using it?</h3><p>Nobody can promise you won't. It plays the game for you, and Roblox and each game decide what they allow, so use it at your own risk.</p></div>
 <div><h3>Why does Windows warn me?</h3><p>The app isn't signed, so Windows may say the publisher is unknown. To open it anyway, choose More info, then Run anyway.</p></div>
-<div><h3>Does every rod work perfectly?</h3><p>Not yet. This is an early version, tested mostly on recordings and simulated reels. If a rod misses, you can copy it and adjust its colors and tuning under Set up.</p></div></div></div></section>
+<div><h3>Does everything work perfectly?</h3><p>Not yet. This is an early version, tested mostly on recordings and simulated reels. The RELL Seas macros haven't been tried in the game at all. If a Fisch rod misses, you can copy it and adjust its colors and tuning under Set up.</p></div></div></div></section>
 </main>
-<footer class="band end"><h2>Ready to fish?</h2><div class="go"><a class="big" href="download/starlight.exe" download>Download for Windows</a></div><small>Starlight is a fan project. It isn't made or endorsed by Roblox or the makers of Fisch.</small></footer>
+<footer class="band end"><h2>Ready to fish?</h2><div class="go"><a class="big" href="download/starlight.exe" download>Download for Windows</a></div><small>Starlight is a fan project. It isn't made or endorsed by Roblox or the makers of Fisch or RELL Seas.</small></footer>
 <script src="site.js?v=1"></script></body></html>

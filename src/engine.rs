@@ -13,6 +13,9 @@ pub enum Key {
     Nav,
     Enter,
     Strike(StrikeKey),
+    A,
+    D,
+    Z,
 }
 
 /// Screen, input and clock. Tests swap in a simulated game.
@@ -24,6 +27,7 @@ pub trait Io {
     fn mouse(&mut self, down: bool);
     fn aim(&mut self, x: f32, y: f32);
     fn tap(&mut self, key: Key);
+    fn hold(&mut self, key: Key, down: bool);
 }
 
 #[derive(Default, Clone)]
@@ -40,9 +44,69 @@ pub struct Status {
     pub detection: Detection,
 }
 
-enum Halt {
+pub enum Halt {
     Stopped,
     LostFocus,
+}
+
+/// Anything that plays on its own: repeats `cycle` until stopped, pauses while
+/// Roblox isn't in front, and always lets go of the mouse and keys.
+pub trait Macro {
+    type I: Io;
+    fn io(&mut self) -> &mut Self::I;
+    fn stop(&self) -> &AtomicBool;
+    fn status(&self) -> &Mutex<Status>;
+    fn cycle(&mut self) -> Result<(), Halt>;
+
+    fn run(&mut self) {
+        loop {
+            match self.cycle() {
+                Ok(()) => {}
+                Err(Halt::Stopped) => break,
+                Err(Halt::LostFocus) => {
+                    self.let_go();
+                    self.phase("Paused: click into Roblox");
+                    while !self.io().focused() && !self.stop().load(Ordering::Relaxed) {
+                        self.io().sleep(0.1);
+                    }
+                }
+            }
+        }
+        self.let_go();
+        self.phase("Stopped");
+    }
+
+    fn let_go(&mut self) {
+        self.io().mouse(false);
+        self.io().hold(Key::A, false);
+        self.io().hold(Key::D, false);
+    }
+
+    fn phase(&self, phase: &'static str) {
+        self.status().lock().unwrap().phase = phase;
+    }
+
+    fn guard(&mut self) -> Result<(), Halt> {
+        if self.stop().load(Ordering::Relaxed) {
+            Err(Halt::Stopped)
+        } else if !self.io().focused() {
+            Err(Halt::LostFocus)
+        } else {
+            Ok(())
+        }
+    }
+
+    fn wait(&mut self, seconds: f32) -> Result<(), Halt> {
+        let end = self.io().now() + seconds;
+        loop {
+            self.guard()?;
+            let left = end - self.io().now();
+            if left <= 0.0 {
+                return Ok(());
+            }
+            self.io().sleep(left.min(0.02));
+        }
+    }
 }
 
 pub struct Engine<'a, I: Io> {
@@ -57,50 +121,6 @@ impl<'a, I: Io> Engine<'a, I> {
     pub fn new(io: I, profile: Profile, stop: &'a AtomicBool, status: &'a Mutex<Status>) -> Self {
         let metronome = (profile.reel_style == ReelStyle::Lullaby).then(|| Metronome::new(profile.melody));
         Self { io, profile, stop, status, metronome }
-    }
-
-    pub fn run(&mut self) {
-        loop {
-            match self.cycle() {
-                Ok(()) => {}
-                Err(Halt::Stopped) => break,
-                Err(Halt::LostFocus) => {
-                    self.io.mouse(false);
-                    self.phase("Paused: click into Roblox");
-                    while !self.io.focused() && !self.stop.load(Ordering::Relaxed) {
-                        self.io.sleep(0.1);
-                    }
-                }
-            }
-        }
-        self.io.mouse(false);
-        self.phase("Stopped");
-    }
-
-    fn phase(&self, phase: &'static str) {
-        self.status.lock().unwrap().phase = phase;
-    }
-
-    fn guard(&self) -> Result<(), Halt> {
-        if self.stop.load(Ordering::Relaxed) {
-            Err(Halt::Stopped)
-        } else if !self.io.focused() {
-            Err(Halt::LostFocus)
-        } else {
-            Ok(())
-        }
-    }
-
-    fn wait(&mut self, seconds: f32) -> Result<(), Halt> {
-        let end = self.io.now() + seconds;
-        loop {
-            self.guard()?;
-            let left = end - self.io.now();
-            if left <= 0.0 {
-                return Ok(());
-            }
-            self.io.sleep(left.min(0.02));
-        }
     }
 
     /// The one area captured per frame, covering everything the rod needs.
@@ -140,31 +160,6 @@ impl<'a, I: Io> Engine<'a, I> {
             Some(m) => m.active(&frame, self.view()),
             None => d.complete(),
         }
-    }
-
-    fn cycle(&mut self) -> Result<(), Halt> {
-        self.guard()?;
-        // After a pause the reel may already be open, so don't cast over it.
-        if !self.reel_open() {
-            self.phase("Casting");
-            self.io.aim(0.5, 0.4);
-            self.wait(0.1)?;
-            self.io.mouse(true);
-            self.wait(self.profile.cast_hold)?;
-            self.io.mouse(false);
-            self.status.lock().unwrap().casts += 1;
-            self.wait(self.profile.bobber_wait)?;
-            if !self.shake()? {
-                self.status.lock().unwrap().timeouts += 1;
-                return Ok(());
-            }
-        }
-        match self.profile.reel_style {
-            ReelStyle::Lullaby => self.lullaby()?,
-            _ => self.reel()?,
-        }
-        self.phase("Waiting to recast");
-        self.wait(self.profile.after_reel_wait)
     }
 
     /// True once the reel is on screen.
@@ -317,5 +312,42 @@ impl<'a, I: Io> Engine<'a, I> {
         }
         self.status.lock().unwrap().reels += 1;
         Ok(())
+    }
+}
+
+impl<I: Io> Macro for Engine<'_, I> {
+    type I = I;
+    fn io(&mut self) -> &mut I {
+        &mut self.io
+    }
+    fn stop(&self) -> &AtomicBool {
+        self.stop
+    }
+    fn status(&self) -> &Mutex<Status> {
+        self.status
+    }
+    fn cycle(&mut self) -> Result<(), Halt> {
+        self.guard()?;
+        // After a pause the reel may already be open, so don't cast over it.
+        if !self.reel_open() {
+            self.phase("Casting");
+            self.io.aim(0.5, 0.4);
+            self.wait(0.1)?;
+            self.io.mouse(true);
+            self.wait(self.profile.cast_hold)?;
+            self.io.mouse(false);
+            self.status.lock().unwrap().casts += 1;
+            self.wait(self.profile.bobber_wait)?;
+            if !self.shake()? {
+                self.status.lock().unwrap().timeouts += 1;
+                return Ok(());
+            }
+        }
+        match self.profile.reel_style {
+            ReelStyle::Lullaby => self.lullaby()?,
+            _ => self.reel()?,
+        }
+        self.phase("Waiting to recast");
+        self.wait(self.profile.after_reel_wait)
     }
 }

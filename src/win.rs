@@ -95,11 +95,12 @@ fn send_key(scan: u16, up: bool) {
 pub struct WinIo {
     start: Instant,
     down: bool,
+    held: Vec<Key>,
 }
 
 impl WinIo {
     pub fn new() -> Self {
-        Self { start: Instant::now(), down: false }
+        Self { start: Instant::now(), down: false, held: vec![] }
     }
 }
 
@@ -137,23 +138,38 @@ impl Io for WinIo {
         }
     }
     fn tap(&mut self, key: Key) {
-        let scan = match key {
-            Key::Nav => 0x2B, // the \ key
-            Key::Enter => 0x1C,
-            Key::Strike(StrikeKey::Shift) => 0x2A,
-            Key::Strike(StrikeKey::Ctrl) => 0x1D,
-            Key::Strike(StrikeKey::Alt) => 0x38,
-            Key::Strike(StrikeKey::Space) => 0x39,
-            Key::Strike(StrikeKey::F) => 0x21,
-        };
-        send_key(scan, false);
+        send_key(scan(key), false);
         self.sleep(0.015);
-        send_key(scan, true);
+        send_key(scan(key), true);
+    }
+    fn hold(&mut self, key: Key, down: bool) {
+        if down != self.held.contains(&key) {
+            if down { self.held.push(key) } else { self.held.retain(|k| *k != key) }
+            send_key(scan(key), !down);
+        }
+    }
+}
+
+fn scan(key: Key) -> u16 {
+    match key {
+        Key::Nav => 0x2B, // the \ key
+        Key::Enter => 0x1C,
+        Key::Strike(StrikeKey::Shift) => 0x2A,
+        Key::Strike(StrikeKey::Ctrl) => 0x1D,
+        Key::Strike(StrikeKey::Alt) => 0x38,
+        Key::Strike(StrikeKey::Space) => 0x39,
+        Key::Strike(StrikeKey::F) => 0x21,
+        Key::A => 0x1E,
+        Key::D => 0x20,
+        Key::Z => 0x2C,
     }
 }
 
 impl Drop for WinIo {
     fn drop(&mut self) {
         self.mouse(false);
+        for k in std::mem::take(&mut self.held) {
+            send_key(scan(k), true);
+        }
     }
 }

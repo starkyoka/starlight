@@ -1,4 +1,5 @@
 //! Everything that differs between rods. Missing JSON fields use the defaults below.
+use crate::rell::{Activity, TakeOut};
 use serde::{Deserialize, Serialize};
 use std::{fs, io, path::PathBuf};
 
@@ -147,11 +148,14 @@ pub struct Settings {
     pub melody: usize,
     /// The rod list from top to bottom: built-in names and custom file names.
     pub order: Vec<String>,
+    /// The last RELL Seas macro, and how it takes food off the heat.
+    pub activity: Activity,
+    pub take_out: TakeOut,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { rod: String::new(), strike_key: StrikeKey::Shift, melody: 0, order: vec![] }
+        Self { rod: String::new(), strike_key: StrikeKey::Shift, melody: 0, order: vec![], activity: Activity::Fishing, take_out: TakeOut::Click }
     }
 }
 

@@ -7,8 +7,9 @@ use eframe::egui::{
 };
 use sky::{fade, mix};
 use starlight::{
-    engine::{Engine, Status},
+    engine::{Engine, Macro, Status},
     profile::{self, BarMode, Custom, Profile, ReelStyle, Region, Rgb, Settings, ShakeMode, StrikeKey},
+    rell::{Activity, Rell, TakeOut},
     special::MELODIES,
     vision::{detect, Detection, Frame},
     win,
@@ -53,7 +54,37 @@ enum Sel {
     Custom(usize),
 }
 
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Game {
+    Fisch,
+    RellSeas,
+}
+
+/// The launch menu. Another game needs a line here, a picture, and its screen.
+const GAMES: [(Game, &str, &str, [u8; 3]); 2] = [
+    (Game::Fisch, "Fisch", "16 rods built in, or add your own", [150, 130, 255]),
+    (Game::RellSeas, "RELL Seas", "5 early macros, made from the trailers", [70, 165, 235]),
+];
+
+struct Task {
+    what: Activity,
+    name: &'static str,
+    accent: [u8; 3],
+    does: &'static str,
+    ready: &'static str,
+}
+
+const TASKS: [Task; 5] = [
+    Task { what: Activity::Fishing, name: "Fishing", accent: [70, 180, 255], does: "Casts at full power, tilts with A and D, and stops reeling on red.", ready: "Equip your fishing rod and face the water." },
+    Task { what: Activity::Cooking, name: "Cooking", accent: [255, 165, 75], does: "Watches the gauge and takes the food out when it's green.", ready: "Start cooking, then leave your cursor on the food." },
+    Task { what: Activity::Lockpick, name: "Lockpicking", accent: [240, 205, 110], does: "Works out the order of the five pins.", ready: "Press start, then open the lock." },
+    Task { what: Activity::Slicer, name: "Chef Slicer", accent: [255, 110, 130], does: "Swings the blade across everything that flies up.", ready: "Open Chef Slicer in the kitchen, then press F6." },
+    Task { what: Activity::Gather, name: "Chop, mine and dig", accent: [125, 220, 145], does: "Keeps swinging your tool.", ready: "Equip your tool and face a tree, rock or dig spot." },
+];
+
 struct App {
+    /// None is the menu.
+    game: Option<Game>,
     shared: Arc<Shared>,
     worker: Option<JoinHandle<()>>,
     builtin: Vec<Profile>,
@@ -170,7 +201,137 @@ fn rod_key(builtin: &[Profile], custom: &[Custom], s: Sel) -> String {
     }
 }
 
+/// One row of a list: a star in its own color, and an aura when chosen.
+/// Returns how hovered it is.
+#[allow(clippy::too_many_arguments)]
+fn card(ui: &egui::Ui, r: Rect, resp: &egui::Response, name: &str, accent: [u8; 3], on: bool, free: bool, lift: f32, t: f32) -> f32 {
+        let on = ui.ctx().animate_bool_with_time(resp.id.with("on"), on, 0.25);
+        // Tab and the arrow keys look the same as the mouse.
+        let over = free && (resp.hovered() || resp.has_focus());
+        let hover = ui.ctx().animate_bool_with_time(resp.id.with("hover"), over, 0.15).max(lift);
+        let accent = Color32::from_rgb(accent[0], accent[1], accent[2]);
+        let q = r.shrink2(vec2(4.0, 2.0)).expand(lift * 2.0);
+        let paint = ui.painter();
+        if lift > 0.0 {
+            sky::glow(paint, q.center() + vec2(0.0, 6.0), vec2(q.width() * 0.6, 44.0), accent, 0.35 * lift);
+            paint.rect_filled(q, 12.0, fade(Color32::from_rgb(24, 22, 50), 0.96 * lift));
+        }
+        paint.rect_filled(q, 12.0, Color32::from_rgba_unmultiplied(190, 185, 255, (5.0 + hover * 17.0) as u8));
+        if on > 0.0 {
+            // Only the chosen rod gets color, a border and an aura.
+            let (side, clear) = (fade(accent, 0.34 * on), fade(accent, 0.03));
+            sky::gradient(&paint.with_clip_rect(q.shrink(2.0)), q, [side, clear, clear, side]);
+            paint.rect_stroke(q, 12.0, Stroke::new(1.3_f32, fade(accent, 0.8 * on)), StrokeKind::Inside);
+        }
+        let c = pos2(q.left() + 24.0, q.center().y);
+        sky::glow(paint, c, Vec2::splat(15.0 + 9.0 * on), accent, 0.30 + 0.45 * on);
+        let turn = hover * (0.785 + t * 0.7);
+        let ink = mix(accent, Color32::WHITE, 0.25 + 0.45 * on);
+        sky::spark(paint, c, 10.0 + 2.0 * on, turn, 0.37, ink);
+        paint.circle_filled(c, 2.4 + 0.5 * on, mix(accent, Color32::WHITE, 0.85));
+        paint.text(pos2(q.left() + 46.0, c.y), Align2::LEFT_CENTER, name, FontId::proportional(14.5), mix(Color32::from_rgb(190, 194, 224), Color32::WHITE, on.max(hover * 0.6)));
+        hover
+}
+
 impl App {
+    /// Switches screens. The new one fades in.
+    fn open(&mut self, ctx: &egui::Context, game: Option<Game>) {
+        self.game = game;
+        self.message.clear();
+        (self.started, self.elapsed) = (None, Duration::ZERO);
+        *self.shared.status.lock().unwrap() = Status::default();
+        ctx.animate_bool_with_time(Id::new("screen"), false, 0.0);
+    }
+
+    fn task(&self) -> &'static Task {
+        TASKS.iter().find(|k| k.what == self.settings.activity).unwrap_or(&TASKS[0])
+    }
+
+    fn menu(&mut self, ui: &mut egui::Ui, full: Rect, t: f32) {
+        let p = ui.painter().clone();
+        p.text(pos2(full.center().x, full.top() + 104.0), Align2::CENTER_CENTER, "What are you playing?", title(32.0), Color32::WHITE);
+        let size = vec2(400.0, 430.0);
+        let gap = 36.0;
+        let left = full.center().x - (size.x * GAMES.len() as f32 + gap * (GAMES.len() - 1) as f32) / 2.0;
+        for (i, &(game, name, about, c)) in GAMES.iter().enumerate() {
+            let r = Rect::from_min_size(pos2(left + i as f32 * (size.x + gap), full.top() + 168.0), size);
+            let resp = ui.interact(r, Id::new(("game", i)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name));
+            let lift = ui.ctx().animate_bool_with_time(resp.id, resp.hovered() || resp.has_focus(), 0.2);
+            let accent = Color32::from_rgb(c[0], c[1], c[2]);
+            let r = r.translate(vec2(0.0, -8.0 * lift));
+            sky::glow(&p, r.center() + vec2(0.0, 30.0), r.size() * 0.78, accent, 0.12 + 0.20 * lift);
+            p.rect_filled(r, 20.0, mix(Color32::from_rgb(13, 12, 34), accent, 0.10));
+            match game {
+                Game::Fisch => sky::lake(&p, r, t, accent, lift),
+                Game::RellSeas => sky::voyage(&p, r, t, accent, lift),
+            }
+            p.rect_stroke(r, 20.0, Stroke::new(1.3 + lift, fade(mix(accent, Color32::WHITE, 0.25 * lift), 0.45 + 0.5 * lift)), StrokeKind::Inside);
+            p.text(r.left_bottom() + vec2(28.0, -70.0), Align2::LEFT_CENTER, name, title(30.0), Color32::WHITE);
+            p.text(r.left_bottom() + vec2(28.0, -36.0), Align2::LEFT_CENTER, about, FontId::proportional(15.0), TEXT);
+            if game == Game::RellSeas {
+                let g = p.layout_no_wrap("Not out yet".into(), title(13.0), Color32::WHITE);
+                let tag = Rect::from_min_size(r.min + vec2(20.0, 20.0), g.size() + vec2(24.0, 12.0));
+                p.rect_filled(tag, 10.0, Color32::from_rgba_unmultiplied(8, 8, 26, 190));
+                p.galley(tag.min + vec2(12.0, 6.0), g, Color32::WHITE);
+            }
+            if resp.clicked() {
+                self.open(ui.ctx(), Some(game));
+            }
+        }
+    }
+
+    fn tasks(&mut self, ui: &mut egui::Ui, running: bool, t: f32) {
+        ui.add_space(4.0);
+        ui.label(RichText::new("  MACROS").font(title(11.5)).color(DIM));
+        ui.spacing_mut().item_spacing.y = 0.0;
+        for k in &TASKS {
+            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), Sense::click());
+            card(ui, r, &resp, k.name, k.accent, self.settings.activity == k.what, true, 0.0, t);
+            if resp.clicked() && !running {
+                self.settings.activity = k.what;
+                self.message.clear();
+                *self.shared.status.lock().unwrap() = Status::default();
+                self.save_settings();
+            }
+        }
+    }
+
+    fn rell_tab(&mut self, ui: &mut egui::Ui, r: Rect, s: &Status, running: bool, t: f32, accent: Color32) {
+        let k = self.task();
+        let ticks = (k.what == Activity::Lockpick).then(|| s.ticks.unwrap_or((0, 5)));
+        self.controls(ui, r, s, running, t, accent, ticks);
+        let n = |v: u32| v.to_string();
+        let stats = match k.what {
+            Activity::Fishing => vec![("CAUGHT", n(s.reels)), ("CASTS", n(s.casts))],
+            Activity::Cooking => vec![("DISHES", n(s.reels))],
+            Activity::Lockpick => vec![("LOCKS", n(s.reels)), ("CLICKS", n(s.clicks))],
+            Activity::Slicer => vec![],
+            Activity::Gather => vec![("SWINGS", n(s.clicks))],
+        };
+        let bar = matches!(k.what, Activity::Fishing | Activity::Cooking);
+        let track = self.readout(ui, r, t, accent, bar, stats);
+        let p = ui.painter().clone();
+        let x = track.left();
+        p.text(pos2(x, r.top() + 458.0), Align2::LEFT_CENTER, k.does, title(15.0), TEXT);
+        p.text(pos2(x, r.top() + 484.0), Align2::LEFT_CENTER, k.ready, FontId::proportional(14.0), DIM);
+        let note = "RELL Seas isn't out yet. This was made from its trailers, so it may need fixing on release day.";
+        p.text(pos2(x, r.top() + 510.0), Align2::LEFT_CENTER, note, FontId::proportional(14.0), Color32::from_rgb(255, 215, 120));
+        if k.what == Activity::Cooking {
+            let at = Rect::from_min_size(pos2(track.right() - 210.0, r.top() + 443.0), vec2(210.0, 32.0));
+            let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(at).layout(egui::Layout::right_to_left(egui::Align::Center)));
+            let before = self.settings.take_out;
+            ui.add_enabled_ui(!running, |ui| {
+                ui.selectable_value(&mut self.settings.take_out, TakeOut::Z, "Z key");
+                ui.selectable_value(&mut self.settings.take_out, TakeOut::Click, "Click");
+                ui.label("Take out with");
+            });
+            if before != self.settings.take_out {
+                self.save_settings();
+            }
+        }
+    }
+
     fn new(ctx: &egui::Context, demo: bool) -> Self {
         style(ctx);
         let shared = Arc::new(Shared::default());
@@ -201,7 +362,7 @@ impl App {
         // Rods the saved order doesn't know yet go to the end.
         order.sort_by_key(|&s| settings.order.iter().position(|k| *k == rod_key(&builtin, &custom, s)).unwrap_or(usize::MAX));
         App {
-            shared, worker: None, builtin, custom, settings, sel, order, lifted: None, setup: false,
+            game: None, shared, worker: None, builtin, custom, settings, sel, order, lifted: None, setup: false,
             message: errors.join("\n"), frames: vec![], frame: 0, uploaded: None, pick: Pick::Bar, drag: None,
             confirm_delete: false, snap_tex: None, born: Instant::now(), accent: [160.0, 170.0, 255.0],
             reel: [0.3, 0.7, 0.5, 0.0], started: None, elapsed: Duration::ZERO, demo, painted: 0,
@@ -231,7 +392,7 @@ impl App {
     }
 
     fn start(&mut self) {
-        if self.demo || self.shared.running.load(Relaxed) || self.shared.capturing.load(Relaxed) {
+        if self.demo || self.game.is_none() || self.shared.running.load(Relaxed) || self.shared.capturing.load(Relaxed) {
             return;
         }
         if !win::roblox_found() {
@@ -248,9 +409,15 @@ impl App {
         self.started = Some(Instant::now());
         let mut profile = self.profile().clone();
         (profile.strike_key, profile.melody) = (self.settings.strike_key, self.settings.melody);
+        let (game, activity, take_out) = (self.game, self.settings.activity, self.settings.take_out);
         let s = self.shared.clone();
         self.worker = Some(thread::spawn(move || {
-            Engine::new(win::WinIo::new(), profile, &s.stop, &s.status).run();
+            let io = win::WinIo::new();
+            if game == Some(Game::RellSeas) {
+                Rell { io, activity, take_out, stop: &s.stop, status: &s.status }.run();
+            } else {
+                Engine::new(io, profile, &s.stop, &s.status).run();
+            }
             s.running.store(false, Relaxed);
         }));
     }
@@ -281,7 +448,7 @@ impl App {
         }
     }
 
-    fn title_bar(&mut self, ui: &mut egui::Ui, r: Rect, t: f32, accent: Color32) {
+    fn title_bar(&mut self, ui: &mut egui::Ui, r: Rect, t: f32, accent: Color32, running: bool) {
         let drag = ui.interact(r, Id::new("drag"), Sense::click_and_drag());
         if drag.drag_started() {
             ui.ctx().send_viewport_cmd(ViewportCommand::StartDrag);
@@ -296,6 +463,22 @@ impl App {
             let k = ((t * 1.5 - i as f32 * 0.35).sin() * 0.5 + 0.5).powi(4);
             let q = p.text(pos2(x, c.y), Align2::LEFT_CENTER, ch, title(19.0), mix(TEXT, accent, k));
             x = q.right() + 4.0;
+        }
+        if self.game.is_some() {
+            let b = Rect::from_min_size(pos2(x + 18.0, c.y - 15.0), vec2(118.0, 30.0));
+            let resp = ui.interact(b, Id::new("games"), if running { Sense::hover() } else { Sense::click() });
+            let h = ui.ctx().animate_bool(resp.id, !running && (resp.hovered() || resp.has_focus()));
+            let ink = fade(mix(TEXT, Color32::WHITE, h), if running { 0.4 } else { 1.0 });
+            ui.painter().rect_filled(b, 10.0, Color32::from_rgba_unmultiplied(190, 185, 255, (14.0 + 24.0 * h) as u8));
+            let a = pos2(b.left() + 17.0 - 2.0 * h, b.center().y);
+            ui.painter().line(vec![a + vec2(4.0, -5.0), a + vec2(-1.0, 0.0), a + vec2(4.0, 5.0)], Stroke::new(1.8_f32, ink));
+            ui.painter().text(pos2(b.left() + 31.0, b.center().y), Align2::LEFT_CENTER, "All games", title(13.5), ink);
+            if resp.clicked() {
+                self.open(ui.ctx(), None);
+            }
+            if running {
+                resp.on_hover_text("Stop first to switch games.");
+            }
         }
         for (i, name) in ["close", "min"].into_iter().enumerate() {
             let b = Rect::from_center_size(pos2(r.right() - 26.0 - i as f32 * 36.0, r.center().y), Vec2::splat(28.0));
@@ -319,35 +502,12 @@ impl App {
 
     fn rod_card(&self, ui: &egui::Ui, r: Rect, resp: &egui::Response, sel: Sel, lift: f32, t: f32) {
         let p = self.rod(sel);
-        let on = ui.ctx().animate_bool_with_time(resp.id.with("on"), self.sel == sel, 0.25);
-        // Tab and the arrow keys look the same as the mouse.
-        let over = self.lifted.is_none() && (resp.hovered() || resp.has_focus());
-        let hover = ui.ctx().animate_bool_with_time(resp.id.with("hover"), over, 0.15).max(lift);
-        let accent = Color32::from_rgb(p.accent[0], p.accent[1], p.accent[2]);
-        let q = r.shrink2(vec2(4.0, 2.0)).expand(lift * 2.0);
-        let paint = ui.painter();
-        if lift > 0.0 {
-            sky::glow(paint, q.center() + vec2(0.0, 6.0), vec2(q.width() * 0.6, 44.0), accent, 0.35 * lift);
-            paint.rect_filled(q, 12.0, fade(Color32::from_rgb(24, 22, 50), 0.96 * lift));
-        }
-        paint.rect_filled(q, 12.0, Color32::from_rgba_unmultiplied(190, 185, 255, (5.0 + hover * 17.0) as u8));
-        if on > 0.0 {
-            // Only the chosen rod gets color, a border and an aura.
-            let (side, clear) = (fade(accent, 0.34 * on), fade(accent, 0.03));
-            sky::gradient(&paint.with_clip_rect(q.shrink(2.0)), q, [side, clear, clear, side]);
-            paint.rect_stroke(q, 12.0, Stroke::new(1.3_f32, fade(accent, 0.8 * on)), StrokeKind::Inside);
-        }
-        let c = pos2(q.left() + 24.0, q.center().y);
-        sky::glow(paint, c, Vec2::splat(15.0 + 9.0 * on), accent, 0.30 + 0.45 * on);
-        let turn = hover * (0.785 + t * 0.7);
-        let ink = mix(accent, Color32::WHITE, 0.25 + 0.45 * on);
-        sky::spark(paint, c, 10.0 + 2.0 * on, turn, 0.37, ink);
-        paint.circle_filled(c, 2.4 + 0.5 * on, mix(accent, Color32::WHITE, 0.85));
-        paint.text(pos2(q.left() + 46.0, c.y), Align2::LEFT_CENTER, &p.name, FontId::proportional(14.5), mix(Color32::from_rgb(190, 194, 224), Color32::WHITE, on.max(hover * 0.6)));
+        let hover = card(ui, r, resp, &p.name, p.accent, self.sel == sel, self.lifted.is_none(), lift, t);
         // A grip, only while it's useful.
+        let q = r.shrink2(vec2(4.0, 2.0)).expand(lift * 2.0);
         for i in 0..6 {
-            let dot = pos2(q.right() - 19.0 + (i % 2) as f32 * 5.0, c.y - 5.0 + (i / 2) as f32 * 5.0);
-            paint.circle_filled(dot, 1.3, fade(DIM, hover * 0.9));
+            let dot = pos2(q.right() - 19.0 + (i % 2) as f32 * 5.0, q.center().y - 5.0 + (i / 2) as f32 * 5.0);
+            ui.painter().circle_filled(dot, 1.3, fade(DIM, hover * 0.9));
         }
     }
 
@@ -431,7 +591,9 @@ impl App {
         self.setup = true;
     }
 
-    fn fish_tab(&mut self, ui: &mut egui::Ui, r: Rect, s: &Status, running: bool, t: f32, accent: Color32) {
+    /// The start button and what the macro is doing.
+    #[allow(clippy::too_many_arguments)]
+    fn controls(&mut self, ui: &mut egui::Ui, r: Rect, s: &Status, running: bool, t: f32, accent: Color32, ticks: Option<(u8, u8)>) {
         let c = pos2(r.center().x, r.top() + 132.0);
         let resp = ui.interact(Rect::from_center_size(c, Vec2::splat(170.0)), Id::new("orb"), Sense::click());
         let ctx = ui.ctx().clone();
@@ -439,12 +601,6 @@ impl App {
         let run = ctx.animate_bool_with_time(Id::new("orb-r"), running, 0.6);
         let press = ctx.animate_bool_with_time(Id::new("orb-p"), resp.is_pointer_button_down_on(), 0.08);
         let p = ui.painter().clone();
-        let style = self.profile().reel_style;
-        let ticks = match style {
-            ReelStyle::Fabulous => Some(s.ticks.unwrap_or((0, 3))),
-            ReelStyle::Stellarwave => Some(s.ticks.unwrap_or((0, 12))),
-            _ => None,
-        };
         sky::orb(&p, c, t, accent, hover, run, press, ticks);
         p.text(c + vec2(0.0, 19.0), Align2::CENTER_CENTER, if running { "STOP" } else { "START" }, title(18.0), mix(Color32::WHITE, sky::STOP, run * 0.5));
         sky::keycap(&p, c + vec2(0.0, 45.0), "F6", 12.0, TEXT);
@@ -461,29 +617,24 @@ impl App {
         sky::glow(&p, dot, Vec2::splat(12.0), light, run * (0.5 + 0.4 * (t * 2.8).sin()));
         p.circle_filled(dot, 3.5, light);
         p.galley(pos2(dot.x + 12.0, pill.center().y - text.size().y / 2.0), text, TEXT);
+    }
 
+    /// The live bar, the time and up to three more numbers. Returns the bar's place.
+    fn readout(&mut self, ui: &mut egui::Ui, r: Rect, t: f32, accent: Color32, bar: bool, stats: Vec<(&str, String)>) -> Rect {
+        let p = ui.painter().clone();
         let track = Rect::from_min_size(pos2(r.left() + MARGIN, r.top() + 314.0), vec2(r.width() - 2.0 * MARGIN, 38.0));
-        let v = self.reel;
-        sky::reel(&p, track, t, accent, Some((v[0], v[1])), Some(v[2]), v[3]);
-
+        if bar {
+            let v = self.reel;
+            sky::reel(&p, track, t, accent, Some((v[0], v[1])), Some(v[2]), v[3]);
+        }
         let secs = self.elapsed.as_secs();
-        let special = match style {
-            ReelStyle::BlackFairy => Some(("STRIKES", s.strikes.to_string())),
-            ReelStyle::Lullaby => Some(("NOTES HIT", s.clicks.to_string())),
-            ReelStyle::Stellarwave => Some(("SIGNS CLICKED", s.clicks.to_string())),
-            ReelStyle::Pinion => Some(("NOTES CAUGHT", s.clicks.to_string())),
-            ReelStyle::Noiseform => Some(("ZONES HIT", s.clicks.to_string())),
-            _ => None,
-        };
+        let mut stats = stats;
         // An hourly rate from the first few seconds would be nonsense.
-        let rate = if secs >= 30 { s.reels as f32 * 3600.0 / secs as f32 } else { 0.0 };
-        let mut stats = vec![
-            ("REELS", s.reels.to_string()),
-            ("CASTS", s.casts.to_string()),
-            ("TIME", format!("{}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60)),
-            ("PER HOUR", format!("{rate:.0}/hr")),
-        ];
-        stats.extend(special);
+        if let Some(("REELS" | "CAUGHT", n)) = stats.first() {
+            let rate = if secs >= 30 { n.parse().unwrap_or(0.0) * 3600.0 / secs as f32 } else { 0.0 };
+            stats.insert(2, ("PER HOUR", format!("{rate:.0}/hr")));
+        }
+        stats.insert(stats.len().min(2), ("TIME", format!("{}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60)));
         let w = (track.width() - 10.0 * (stats.len() - 1) as f32) / stats.len() as f32;
         for (i, (name, value)) in stats.iter().enumerate() {
             let q = Rect::from_min_size(pos2(track.left() + i as f32 * (w + 10.0), r.top() + 366.0), vec2(w, 64.0));
@@ -494,6 +645,30 @@ impl App {
                 ui.interact(q, Id::new("rate"), Sense::hover()).on_hover_text("Reels per hour. Starts counting after 30 seconds.");
             }
         }
+        track
+    }
+
+    fn fish_tab(&mut self, ui: &mut egui::Ui, r: Rect, s: &Status, running: bool, t: f32, accent: Color32) {
+        let style = self.profile().reel_style;
+        let ticks = match style {
+            ReelStyle::Fabulous => Some(s.ticks.unwrap_or((0, 3))),
+            ReelStyle::Stellarwave => Some(s.ticks.unwrap_or((0, 12))),
+            _ => None,
+        };
+        self.controls(ui, r, s, running, t, accent, ticks);
+        let p = ui.painter().clone();
+
+        let special = match style {
+            ReelStyle::BlackFairy => Some(("STRIKES", s.strikes.to_string())),
+            ReelStyle::Lullaby => Some(("NOTES HIT", s.clicks.to_string())),
+            ReelStyle::Stellarwave => Some(("SIGNS CLICKED", s.clicks.to_string())),
+            ReelStyle::Pinion => Some(("NOTES CAUGHT", s.clicks.to_string())),
+            ReelStyle::Noiseform => Some(("ZONES HIT", s.clicks.to_string())),
+            _ => None,
+        };
+        let mut stats = vec![("REELS", s.reels.to_string()), ("CASTS", s.casts.to_string())];
+        stats.extend(special);
+        let track = self.readout(ui, r, t, accent, true, stats);
 
         let below = Rect::from_min_max(pos2(track.left(), r.top() + 444.0), pos2(track.right(), r.bottom() - 8.0));
         let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(below));
@@ -714,7 +889,7 @@ impl App {
             let b = 0.5 + 0.28 * (t * 0.9 - 0.2).sin();
             s.detection = Detection { bar: Some((b - 0.18, b + 0.18)), fish: Some(f) };
             (s.phase, s.reels, s.casts, s.strikes, s.clicks) = ("Demo: no input is sent", 128, 131, 96, 412);
-            s.ticks = Some(if self.profile().reel_style == ReelStyle::Stellarwave { (t as u8 % 13, 12) } else { (2, 3) });
+            s.ticks = Some(if self.game == Some(Game::RellSeas) { (3, 5) } else if self.profile().reel_style == ReelStyle::Stellarwave { (t as u8 % 13, 12) } else { (2, 3) });
             self.elapsed = Duration::from_secs(3725);
         } else if let (true, Some(at)) = (running, self.started) {
             self.elapsed = at.elapsed();
@@ -730,7 +905,11 @@ impl App {
         }
         let seen = running && s.detection.complete();
         self.reel[3] += ((seen as u8 as f32) - self.reel[3]) * (1.0 - (-dt * 7.0).exp());
-        let to = self.profile().accent;
+        let to = match self.game {
+            None => [160, 150, 255],
+            Some(Game::Fisch) => self.profile().accent,
+            Some(Game::RellSeas) => self.task().accent,
+        };
         for i in 0..3 {
             self.accent[i] += (to[i] as f32 - self.accent[i]) * (1.0 - (-dt * 6.0).exp());
         }
@@ -758,11 +937,11 @@ fn swatches(ui: &mut egui::Ui, label: &str, colors: &mut Vec<Rgb>, tolerance: &m
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         self.painted += 1;
-        let running = self.demo || self.shared.running.load(Relaxed);
+        let running = (self.demo && self.game.is_some()) || self.shared.running.load(Relaxed);
         if self.shared.want_start.swap(false, Relaxed) {
             self.start();
         }
-        if self.shared.want_capture.swap(false, Relaxed) && self.setup && matches!(self.sel, Sel::Custom(_)) {
+        if self.shared.want_capture.swap(false, Relaxed) && self.game == Some(Game::Fisch) && self.setup && matches!(self.sel, Sel::Custom(_)) {
             self.capture();
         }
         let captured = self.shared.captured.lock().unwrap().take();
@@ -782,24 +961,32 @@ impl eframe::App for App {
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ctx, |ui| {
             let full = ui.max_rect();
             sky::backdrop(ui.painter(), full, t, accent, if running { 1.0 } else { 0.0 });
-            self.title_bar(ui, Rect::from_min_size(full.min, vec2(full.width(), 54.0)), t, accent);
+            self.title_bar(ui, Rect::from_min_size(full.min, vec2(full.width(), 54.0)), t, accent, running);
+            ui.set_opacity(ui.ctx().animate_bool_with_time(Id::new("screen"), true, 0.3));
+            let Some(game) = self.game else { return self.menu(ui, full, t) };
+            let rell = game == Game::RellSeas;
+
 
             let side = Rect::from_min_max(full.min + vec2(16.0, 56.0), pos2(full.left() + 264.0, full.bottom() - 16.0));
             panel(ui.painter(), side, accent);
             let mut list = ui.new_child(egui::UiBuilder::new().max_rect(side.shrink(10.0)).id_salt("rods"));
-            self.rods(&mut list, running, t);
+            if rell { self.tasks(&mut list, running, t) } else { self.rods(&mut list, running, t) }
 
             let main = Rect::from_min_max(pos2(side.right() + 14.0, side.top()), full.max - Vec2::splat(16.0));
             panel(ui.painter(), main, accent);
             let at = main.min + vec2(MARGIN, 41.0);
-            ui.painter().text(at, Align2::LEFT_CENTER, &self.profile().name, title(26.0), Color32::WHITE);
+            ui.painter().text(at, Align2::LEFT_CENTER, if rell { self.task().name } else { &self.profile().name }, title(26.0), Color32::WHITE);
             if !self.message.is_empty() {
                 ui.painter().text(at + vec2(0.0, 27.0), Align2::LEFT_CENTER, &self.message, FontId::proportional(13.5), Color32::from_rgb(255, 215, 120));
             }
-            self.tabs(ui, main, accent);
+            if !rell {
+                self.tabs(ui, main, accent);
+            }
 
             let body = Rect::from_min_max(main.min + vec2(0.0, 84.0), main.max);
-            if self.setup {
+            if rell {
+                self.rell_tab(ui, body, &s, running, t, accent);
+            } else if self.setup {
                 let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink2(vec2(MARGIN, 8.0))).id_salt("setup"));
                 egui::ScrollArea::vertical().auto_shrink(false).show(&mut ui, |ui| {
                     ui.add_enabled_ui(!running, |ui| self.setup_tab(ui));
@@ -844,7 +1031,12 @@ fn main() -> eframe::Result {
         if let (true, Some(want)) = (demo, std::env::args().nth(2)) {
             // --demo "Lullaby" idle shows a rod before it's started.
             app.demo = std::env::args().nth(3).is_none();
-            if let Some(i) = app.builtin.iter().position(|p| p.name == want) {
+            app.game = Some(Game::Fisch);
+            if want == "menu" {
+                app.game = None;
+            } else if let Some(k) = TASKS.iter().find(|k| k.name == want) {
+                (app.game, app.settings.activity) = (Some(Game::RellSeas), k.what);
+            } else if let Some(i) = app.builtin.iter().position(|p| p.name == want) {
                 app.sel = Sel::Builtin(i);
             } else if want == "setup" {
                 app.add_custom(Profile::default());
@@ -914,5 +1106,45 @@ mod tests {
         frame(&mut app, &ctx, vec![], &mut clock);
         assert!(app.sel == app.order[0]);
         assert_eq!(names(&App::new(&egui::Context::default(), false)), want);
+    }
+
+    #[test]
+    fn the_menu_opens_each_game_and_comes_back() {
+        let ctx = egui::Context::default();
+        let mut app = App::new(&ctx, false);
+        assert!(app.game.is_none(), "it starts on the menu");
+        let mut clock = 0.0;
+        let mut show = |app: &mut App, events: Vec<egui::Event>| {
+            clock += 0.05;
+            let screen = Rect::from_min_size(Pos2::ZERO, vec2(1080.0, 700.0));
+            let input = egui::RawInput { screen_rect: Some(screen), time: Some(clock), events, ..Default::default() };
+            let _ = ctx.run(input, |ctx| {
+                egui::CentralPanel::default().frame(egui::Frame::NONE).show(ctx, |ui| {
+                    app.title_bar(ui, Rect::from_min_size(Pos2::ZERO, vec2(1080.0, 54.0)), 0.0, TEXT, false);
+                    if app.game.is_none() {
+                        app.menu(ui, screen, 0.0);
+                    }
+                });
+            });
+        };
+        let mut click = |app: &mut App, x: f32, y: f32| {
+            let pos = pos2(x, y);
+            let press = |pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+            for e in [vec![], vec![egui::Event::PointerMoved(pos)], vec![press(true)], vec![press(false)], vec![]] {
+                show(app, e);
+            }
+        };
+        for (x, game) in [(320.0, Game::Fisch), (760.0, Game::RellSeas)] {
+            click(&mut app, x, 400.0);
+            assert_eq!(app.game, Some(game));
+            click(&mut app, 262.0, 27.0);
+            assert_eq!(app.game, None);
+        }
+    }
+
+    #[test]
+    fn old_settings_still_load() {
+        let s: Settings = serde_json::from_str(r#"{"rod":"Lullaby","strike_key":"Ctrl","melody":2,"order":["Lullaby"]}"#).unwrap();
+        assert!(s.rod == "Lullaby" && s.melody == 2 && s.activity == Activity::Fishing);
     }
 }

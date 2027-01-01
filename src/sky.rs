@@ -240,3 +240,89 @@ pub fn reel(p: &Painter, r: Rect, t: f32, accent: Color32, bar: Option<(f32, f32
     }
     p.rect_stroke(r, round, Stroke::new(1.0_f32, fade(accent, 0.12 + 0.25 * seen)), StrokeKind::Inside);
 }
+
+/// A filled shape between a wavy top edge and the bottom of a rounded card.
+fn swell(p: &Painter, r: Rect, round: f32, top: impl Fn(f32) -> f32, a: Color32, b: Color32) {
+    const N: u32 = 48;
+    let mut m = Mesh::default();
+    for i in 0..=N {
+        let x = r.left() + r.width() * i as f32 / N as f32;
+        let side = (round - (x - r.left()).min(r.right() - x)).max(0.0);
+        let floor = r.bottom() - round + (round * round - side * side).max(0.0).sqrt();
+        m.vertices.push(Vertex { pos: pos2(x, top(x).min(floor)), uv: WHITE_UV, color: a });
+        m.vertices.push(Vertex { pos: pos2(x, floor), uv: WHITE_UV, color: b });
+        if i < N {
+            m.add_triangle(i * 2, i * 2 + 1, i * 2 + 2);
+            m.add_triangle(i * 2 + 1, i * 2 + 3, i * 2 + 2);
+        }
+    }
+    p.add(Shape::mesh(m));
+}
+
+/// Three rows of waves, far to near, in one color.
+fn sea(p: &Painter, r: Rect, t: f32, level: f32, size: f32, color: Color32, row: usize) {
+    let k = row as f32;
+    let top = move |x: f32| level + k * 30.0 + (x * (0.021 - k * 0.003) + t * (0.7 + k * 0.25) + k * 2.0).sin() * size * (0.6 + k * 0.3) + (x * 0.047 - t * 0.9).sin() * size * 0.3;
+    let deep = Color32::from_rgb(8, 9, 28);
+    swell(p, r, 20.0, top, mix(deep, color, 0.62 - k * 0.17), mix(deep, color, 0.12));
+}
+
+/// Fisch: a quiet lake, a line and a bobber that dips.
+pub fn lake(p: &Painter, r: Rect, t: f32, color: Color32, lift: f32) {
+    let p = &p.with_clip_rect(r);
+    let moon = pos2(r.left() + r.width() * 0.27, r.top() + 86.0);
+    glow(p, moon, Vec2::splat(120.0 + lift * 20.0), color, 0.5);
+    p.circle_filled(moon, 27.0, mix(color, Color32::WHITE, 0.82));
+    let level = r.top() + r.height() * 0.50;
+    sea(p, r, t, level, 4.0, color, 0);
+    let dip = ((t * 0.8).sin() * 0.5 + 0.5).powi(12) * 9.0;
+    let b = pos2(r.left() + r.width() * 0.60, level + 20.0 + (t * 1.3).sin() * 2.5 + dip);
+    for k in 0..2 {
+        let q = (t * 0.35 + k as f32 * 0.5).fract();
+        let ring: Vec<Pos2> = (0..=28).map(|i| i as f32 / 28.0 * TAU).map(|a| b + vec2(a.cos() * (10.0 + q * 62.0), a.sin() * (3.0 + q * 15.0) + 5.0)).collect();
+        p.add(Shape::line(ring, Stroke::new(1.3_f32, fade(Color32::WHITE, (1.0 - q) * 0.45))));
+    }
+    // The line comes from a rod outside the picture.
+    let tip = pos2(r.right() - 24.0, r.top() + 34.0);
+    let line = (0..=16).map(|i| i as f32 / 16.0).map(|k| tip + (b - tip) * k + vec2(0.0, (k * (1.0 - k)) * 70.0)).collect();
+    p.add(Shape::line(line, Stroke::new(1.2_f32, fade(Color32::WHITE, 0.6))));
+    p.line_segment([pos2(r.right(), r.top() + 62.0), tip], Stroke::new(4.0_f32, Color32::from_rgb(120, 84, 74)));
+    glow(p, b, Vec2::splat(30.0), Color32::WHITE, 0.35);
+    star(p, b, 15.0 + lift * 2.0, 0.0, Color32::WHITE);
+    sea(p, r, t, level + 12.0, 4.0, color, 1);
+    sea(p, r, t, level + 30.0, 5.0, color, 2);
+}
+
+/// RELL Seas: a ship riding bigger waves at sunset.
+pub fn voyage(p: &Painter, r: Rect, t: f32, color: Color32, lift: f32) {
+    let p = &p.with_clip_rect(r);
+    let sun = pos2(r.left() + r.width() * 0.72, r.top() + r.height() * 0.40);
+    glow(p, sun, Vec2::splat(150.0 + lift * 20.0), Color32::from_rgb(255, 140, 100), 0.55);
+    p.circle_filled(sun, 36.0, Color32::from_rgb(255, 208, 170));
+    let level = r.top() + r.height() * 0.50;
+    sea(p, r, t, level, 7.0, color, 0);
+    let (roll, c) = ((t * 0.9).sin() * 0.055, pos2(r.left() + r.width() * 0.42, level + 24.0 + (t * 1.1).sin() * 5.0));
+    let at = |x: f32, y: f32| c + vec2(x * roll.cos() - y * roll.sin(), x * roll.sin() + y * roll.cos());
+    let fill = |points: &[(f32, f32)], color: Color32| {
+        p.add(Shape::convex_polygon(points.iter().map(|q| at(q.0, q.1)).collect(), color, Stroke::NONE));
+    };
+    let (wood, dark) = (Color32::from_rgb(92, 52, 58), Color32::from_rgb(56, 32, 46));
+    for (x, h) in [(-32.0, 104.0), (22.0, 124.0)] {
+        p.line_segment([at(x, 0.0), at(x, -h)], Stroke::new(3.5_f32, dark));
+    }
+    // Sails bulge with the wind.
+    let puff = 6.0 + (t * 1.7).sin() * 2.0;
+    for (x, top, low, w) in [(-32.0, -96.0, -58.0, 20.0), (-32.0, -54.0, -16.0, 26.0), (22.0, -114.0, -70.0, 24.0), (22.0, -66.0, -18.0, 31.0)] {
+        fill(&[(x - w * 0.8, top), (x + w * 0.8, top), (x + w + puff, (top + low) / 2.0), (x + w, low), (x - w, low), (x - w + puff, (top + low) / 2.0)], Color32::from_rgb(244, 232, 222));
+        fill(&[(x - w * 0.8, top), (x - w * 0.1, top), (x - w * 0.2, low), (x - w, low), (x - w + puff, (top + low) / 2.0)], Color32::from_rgb(206, 180, 190));
+    }
+    fill(&[(22.0, -124.0), (46.0 + puff, -130.0), (22.0, -137.0)], color);
+    p.line_segment([at(66.0, -8.0), at(104.0, -30.0)], Stroke::new(3.0_f32, dark));
+    fill(&[(-74.0, -22.0), (-52.0, -22.0), (-46.0, -6.0), (72.0, -10.0), (54.0, 26.0), (-58.0, 26.0)], wood);
+    fill(&[(-64.0, 8.0), (64.0, 6.0), (54.0, 26.0), (-58.0, 26.0)], dark);
+    for x in [-36.0, -12.0, 12.0, 36.0] {
+        p.circle_filled(at(x, 2.0), 3.0, Color32::from_rgb(255, 205, 120));
+    }
+    sea(p, r, t, level + 12.0, 8.0, color, 1);
+    sea(p, r, t, level + 32.0, 9.0, color, 2);
+}
