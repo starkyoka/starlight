@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Starlight</title>
-<meta name="description" content="Starlight is a Roblox macro launcher for Windows, with 16 Fisch rods and early macros for RELL Seas.">
-<link rel="canonical" href="https://starkyoka.github.io/starlight/"><meta property="og:type" content="website"><meta property="og:url" content="https://starkyoka.github.io/starlight/"><meta property="og:title" content="Starlight"><meta property="og:description" content="A Roblox macro launcher with 16 Fisch rods and early macros for RELL Seas."><meta property="og:image" content="https://starkyoka.github.io/starlight/poster.jpg"><meta name="twitter:card" content="summary_large_image">
+<meta name="description" content="Starlight is a Roblox macro launcher for Windows, with 18 Fisch rods, self-learning for new ones, and early macros for RELL Seas.">
+<link rel="canonical" href="https://starkyoka.github.io/starlight/"><meta property="og:type" content="website"><meta property="og:url" content="https://starkyoka.github.io/starlight/"><meta property="og:title" content="Starlight"><meta property="og:description" content="A Roblox macro launcher with 18 Fisch rods, self-learning for new ones, and early macros for RELL Seas."><meta property="og:image" content="https://starkyoka.github.io/starlight/poster.jpg"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'%3E%3Crect x='-10' y='-10' width='20' height='20' rx='5' fill='%230a0818'/%3E%3Cpath d='M0-8Q1-1 8 0 1 1 0 8-1 1-8 0-1-1 0-8' fill='%23fff'/%3E%3C/svg%3E">
 <style>
 :root{color-scheme:dark;--a:200,150,255;--bg:#07060f;--ink:#f3f0ff;--dim:#b9b2d4;--line:#2f2a4b;--lit:#d3c0ff}
@@ -43,30 +43,39 @@ kbd{font:600 .86em "Segoe UI",system-ui,sans-serif;border:1px solid #6b6391;bord
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style></head><body><canvas id="sky" aria-hidden="true"></canvas>
 <header class="hero">
-<nav aria-label="Main"><b>STARLIGHT</b><a href="#rods">Try it</a><a href="#games">Games</a><a href="#trailer">Trailer</a><a href="#start">Get started</a><a href="https://github.com/starkyoka/starlight">GitHub</a></nav>
-<div class="wrap"><div class="top"><div><h1>Kick back. Starlight's got it.</h1><p>Starlight plays the fishing minigames for you. It knows 16 Fisch rods, and has early macros for RELL Seas.</p>
-<div class="go"><a class="big" href="download/starlight.exe" download>Download for Windows</a><a class="alt" href="#rods">Try it here</a></div><p class="sub" style="font-size:16px;margin:26px 0 0">Tap a star to pick a rod, or tap the empty sky to hang your own.</p></div>
+<nav aria-label="Main"><b>STARLIGHT</b><a href="#new">What's new</a><a href="#rods">Try it</a><a href="#games">Games</a><a href="#trailer">Trailer</a><a href="#start">Get started</a><a href="https://github.com/starkyoka/starlight">GitHub</a></nav>
+<div class="wrap"><div class="top"><div><h1>Kick back. Starlight's got it.</h1><p>Starlight plays the fishing minigames for you. It knows 18 Fisch rods, spots the one you're holding, and learns new ones by itself.</p>
+<div class="go"><a class="big" href="https://github.com/starkyoka/starlight/releases/download/v0.2/starlight.v0.2.exe">Download for Windows</a><a class="alt" href="#rods">Try it here</a></div><p class="sub" style="font-size:16px;margin:16px 0 0">v0.2 for Windows, 865 MB. One file with the chatbot inside.</p><p class="sub" style="font-size:16px;margin:26px 0 0">Tap a star to pick a rod, or tap the empty sky to hang your own.</p></div>
 <div class="map"><div id="star" role="group" aria-label="Built-in rods"></div><output id="info" aria-live="polite"><b>Stellarwave</b><span>Clicks the zodiac signs in order while it reels.</span></output></div></div></div></header>
 <main>
+<section class="band solid" id="new"><div class="in"><h2>New in v0.2</h2><ol>
+<li><h3>Auto Rod</h3><p>It reads the rod in your first slot and picks the macro. It ignores enchants, and waits while your bag is open.</p></li>
+<li><h3>Learns new rods</h3><p>If it doesn't know your rod, it fishes with it, works out the bar, then asks if you want the macro created.</p></li>
+<li><h3>Checks the wiki</h3><p>It looks your rod up on the Fisch wiki to find out what its bar does.</p></li>
+<li><h3>Watches you fish</h3><p>Press record, catch a fish or two and press <kbd>F7</kbd>. It builds the macro from how you played.</p></li>
+<li><h3>Built-in chatbot</h3><p>Describe an odd rod in your own words. It runs on your PC, with nothing else to install.</p></li>
+<li><h3>Minimal mode</h3><p>A small, plain window that stays out of your way.</p></li>
+<li><h3>Smarter with bars</h3><p>It follows gradients, color changes, bars that grow or shrink, and bars the same color as the track.</p></li>
+<li><h3>Two more rods</h3><p>Dreambreaker, with its turned-around controls, and Luminescent Oath.</p></li></ol></div></section>
 <section class="band" id="rods"><div class="in"><h2>Be the fish</h2><p class="sub">Pick a rod and press start. Then move along the bar and try to get away.</p>
 <div id="app"><div id="list" role="group" aria-label="Choose a rod"></div>
 <div id="play"><canvas id="reel" aria-hidden="true"></canvas><div id="head"><h3></h3><p></p></div><button id="orb" aria-pressed="false">START</button><div id="say"><span>Ready</span></div>
 <div id="nums"><div><b id="n1">0</b><span>Reels</span></div><div><b id="n2">0</b><span>Casts</span></div><div><b id="n3">0:00</b><span>Time</span></div></div><small>This is a demo in your browser. The real one plays Roblox.</small></div></div></div></section>
 <section class="band" id="games"><div class="in pair"><div><h2>Pick your game</h2>
-<h3>Fisch</h3><p>16 rods, and seven of them have special moves that Starlight plays too. You can also add your own rod.</p>
+<h3>Fisch</h3><p>18 rods, and nine of them have special moves that Starlight plays too. Other rods can be learned.</p>
 <h3>RELL Seas</h3><p>It isn't out yet, so these five were built from the trailers and may need fixing on release day: fishing, cooking, lockpicking, Chef Slicer, and chopping, mining and digging.</p></div>
-<img src="menu.png?v=2" width="1080" height="700" loading="lazy" alt="Starlight's menu with a card for Fisch and a card for RELL Seas"></div></section>
-<section class="band solid" id="trailer"><div class="in"><h2 style="margin-bottom:28px">See it in 47 seconds</h2><video controls playsinline preload="none" poster="poster.jpg" src="trailer.mp4?v=3" aria-label="Starlight trailer"></video><p class="sub" style="margin-top:14px;font-size:15px">It was made before the game menu. The rod scenes are animated, and the numbers in the launcher are examples. Music: “White Ball” by Miracle Musical.</p></div></section>
+<img src="menu.png?v=3" width="1080" height="700" loading="lazy" alt="Starlight's menu with a card for Fisch and a card for RELL Seas"></div></section>
+<section class="band solid" id="trailer"><div class="in"><h2 style="margin-bottom:28px">See it in 47 seconds</h2><video controls playsinline preload="none" poster="poster.jpg" src="trailer.mp4?v=3" aria-label="Starlight trailer"></video><p class="sub" style="margin-top:14px;font-size:15px">This is the trailer for the first version. The rod scenes are animated, and the numbers in the launcher are examples. Music: “White Ball” by Miracle Musical.</p></div></section>
 <section class="band" id="start"><div class="in"><h2>Start fishing in Fisch</h2><ol>
 <li><h3>Get ready in Roblox</h3><p>Equip your rod and face the water. In Roblox settings, turn on UI Navigation Toggle, which uses the <kbd>\</kbd> key.</p></li>
-<li><h3>Pick the same rod</h3><p>Choose Fisch in Starlight, then your rod. Drag the ones you use most to the top of the list.</p></li>
+<li><h3>Turn on Auto Rod</h3><p>Choose Fisch in Starlight and keep your rod in the first slot. Or turn Auto Rod off and pick the rod yourself.</p></li>
 <li><h3>Press <kbd>F6</kbd></h3><p>Press it again to stop, even while Starlight is minimized.</p></li>
-<li><h3>Rod not listed?</h3><p>Choose Add my own rod, press <kbd>F7</kbd> during a reel, then click your bar and the fish in the capture.</p></li></ol></div></section>
+<li><h3>Rod not listed?</h3><p>Just press <kbd>F6</kbd>. Auto Rod learns it, then asks before it creates the macro. The first fish can get away.</p></li></ol></div></section>
 <section class="band solid"><div class="in"><h2>Before you download</h2><div class="qa">
-<div><h3>What does it do to the game?</h3><p>It looks at the screen and sends normal mouse clicks and key presses. It doesn't read the game's memory or inject anything. You can <a href="https://github.com/starkyoka/starlight">read the code</a>.</p></div>
+<div><h3>What does it do to the game?</h3><p>It looks at the screen and sends normal mouse clicks and key presses. It doesn't read the game's memory or inject anything. You can <a href="https://github.com/starkyoka/starlight">read the code</a>. Auto Rod sends the name of your rod to the Fisch wiki. Nothing else leaves your PC.</p></div>
 <div><h3>Can I get banned for using it?</h3><p>Nobody can promise you won't. It plays the game for you, and Roblox and each game decide what they allow, so use it at your own risk.</p></div>
 <div><h3>Why does Windows warn me?</h3><p>The app isn't signed, so Windows may say the publisher is unknown. To open it anyway, choose More info, then Run anyway.</p></div>
-<div><h3>Does everything work perfectly?</h3><p>Not yet. This is an early version, tested mostly on recordings and simulated reels. The RELL Seas macros haven't been tried in the game at all. If a Fisch rod misses, you can copy it and adjust its colors and tuning under Set up.</p></div></div></div></section>
+<div><h3>Does everything work perfectly?</h3><p>Not yet. This is an early version, tested mostly on recordings and simulated reels. Charge meters, catching and dodging have only been tried in a simulated game. Tranquility Rod, rods with two fish and some rods that need special keys don't work yet. The RELL Seas macros haven't been tried in the game at all. If a Fisch rod misses, you can copy it and adjust its colors and tuning under Set up.</p></div></div></div></section>
 </main>
-<footer class="band end"><h2>Ready to fish?</h2><div class="go"><a class="big" href="download/starlight.exe" download>Download for Windows</a></div><small>Starlight is a fan project. It isn't made or endorsed by Roblox or the makers of Fisch or RELL Seas.</small></footer>
-<script src="site.js?v=1"></script></body></html>
+<footer class="band end"><h2>Ready to fish?</h2><div class="go"><a class="big" href="https://github.com/starkyoka/starlight/releases/download/v0.2/starlight.v0.2.exe">Download for Windows</a></div><small>Starlight is a fan project. It isn't made or endorsed by Roblox or the makers of Fisch or RELL Seas.</small></footer>
+<script src="site.js?v=2"></script></body></html>

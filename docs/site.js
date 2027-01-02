@@ -12,7 +12,9 @@ const RODS = [
   ['Halibut Harpoon', [110, 120, 255]],
   ['Lullaby', [190, 160, 255], 'Clicks the beats as they light up, in the melody you pick.', 'beats'],
   ["Pinion's Aria", [190, 160, 255], 'Slides under falling music notes, then goes back to the fish.', 'notes'],
-].map(([name, rgb, text = 'Follows the fish with the bar.', kind = '']) => ({name, rgb, text, kind}));
+  ['Luminescent Oath', [90, 130, 255], 'Stays on the fish while the bar shrinks and fades to dark blue.', 'shrink', [24, 40, 110]],
+  ['Dreambreaker', [120, 150, 220], 'Sees when the controls turn around, and turns with them.'],
+].map(([name, rgb, text = 'Follows the fish with the bar.', kind = '', fade = [255, 40, 50]]) => ({name, rgb, text, kind, fade}));
 
 const $ = id => document.getElementById(id), {PI, sin, cos, min, max, hypot, abs, floor, random} = Math, TAU = PI * 2;
 const clamp = (v, a = 0, b = 1) => min(b, max(a, v)), mix = (a, b, t) => a + (b - a) * t;
@@ -48,11 +50,13 @@ function pick(i) {
   game.reset();
 }
 
-// The 16 rods make the outline of Starlight's four-pointed star.
+// The 18 rods make the outline of Starlight's four-pointed star.
 const SHAPE = [];
 for (let q = 0; q < 4; q++) {
   const at = (r, a) => [sin(a) * r, -cos(a) * r], tip = at(.93, q * PI / 2), dip = at(.38, q * PI / 2 + PI / 4), next = at(.93, (q + 1) * PI / 2);
-  SHAPE.push(tip, [(tip[0] + dip[0]) / 2, (tip[1] + dip[1]) / 2], dip, [(dip[0] + next[0]) / 2, (dip[1] + next[1]) / 2]);
+  // The two edges at the top hold one more rod each.
+  const edge = (a, b, n) => { for (let i = 0; i <= n; i++) SHAPE.push([mix(a[0], b[0], i / (n + 1)), mix(a[1], b[1], i / (n + 1))]); };
+  edge(tip, dip, q === 0 ? 2 : 1); edge(dip, next, q === 3 ? 2 : 1);
 }
 const nodes = SHAPE.map(([x, y], i) => {
   const b = document.createElement('button');
@@ -186,7 +190,7 @@ const game = {
     for (let i = 1; i < 10; i++) { g.fillStyle = ink(WHITE, .2); g.fillRect(X(i / 10), y + 4, 1, i === 5 ? 9 : 4); g.fillRect(X(i / 10), y + H - (i === 5 ? 13 : 8), 1, i === 5 ? 9 : 4); }
     if (kind === 'zone' && reeling) { box(X(this.zone / 4) + 4, y - 10, W / 4 - 8, 5, 3); g.fillStyle = ink(c, .4 + .6 * (this.t % 3.2 > 1.7)); g.fill(); }
     if (kind === 'notes' && reeling) for (const n of this.notes) { const ny = y - 46 + n.y * 50; glow(g, X(n.x), ny, 16, c, .6); g.fillStyle = '#fff'; g.beginPath(); g.ellipse(X(n.x) - 3, ny + 5, 5, 4, -.4, 0, TAU); g.fill(); g.fillRect(X(n.x) + .5, ny - 9, 2, 14); }
-    const a = X(this.bar - this.w / 2), b = this.w * W, hot = kind === 'shrink' ? (.28 - this.w) / .15 : 0, bc = c.map((v, i) => mix(v, [255, 40, 50][i], clamp(hot)));
+    const a = X(this.bar - this.w / 2), b = this.w * W, hot = kind === 'shrink' ? (.28 - this.w) / .15 : 0, bc = c.map((v, i) => mix(v, RODS[rod].fade[i], clamp(hot)));
     if (reeling) { glow(g, a + b / 2, y + H / 2, b * .8, bc, .35); box(a, y + 5, b, H - 10, 9); g.fillStyle = ink(bc.map(v => v * .85), .95); g.fill(); g.strokeStyle = '#ffffffc0'; g.stroke(); glow(g, X(this.fish), y + H / 2, 24, WHITE, .6); spark(g, X(this.fish), y + H / 2, 17, '#fff', .2); }
     else { box(a, y + 5, b, H - 10, 9); g.setLineDash([6, 5]); g.strokeStyle = ink(c, .5); g.stroke(); g.setLineDash([]); if (this.you !== null) spark(g, X(this.you), y + H / 2, 14, '#ffffffa0', .2); }
     if (kind === 'strike' && reeling) { const p = (this.t / 1.8 % 1); g.fillStyle = ink(WHITE, .9); g.fillRect(X(.5 * p), y - 14, 3, 9); g.fillRect(X(.5) - 1, y - 17, 2, 14); if (this.hit) glow(g, X(.5), y - 10, 30, WHITE, this.hit); }
