@@ -256,14 +256,29 @@ pub struct Zodiac {
     next_look: f32,
     last: Option<usize>,
     pub lit: u8,
+    /// Where it all is in this window, once it was found.
+    place: Option<Place>,
+    /// The best each slot ever looked like each sign. They stay where they are for the whole reel,
+    /// but the bar passes behind them and some can't be read at first.
+    seen: [[f32; 12]; 12],
+    used: [bool; 12],
+    /// Goes down for a sign that was clicked there in vain.
+    doubt: [[f32; 12]; 12],
+    /// Since when it has been stuck on the same sign.
+    stuck: f32,
 }
 
+/// The middle of the star row, as a share of the window, and the size of everything next to
+/// a 1920 wide window.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Place { pub x: f32, pub y: f32, pub unit: f32 }
+
 impl Zodiac {
-    pub const VIEW: Region = [0.222, 0.733, 0.778, 0.913];
+    pub const VIEW: Region = [0.2, 0.69, 0.8, 0.935];
     const W: usize = 84;
     const H: usize = 76;
     /// How far a sign may sit from its slot's centre.
-    const REACH: (usize, usize) = (5, 3);
+    const REACH: (usize, usize) = (7, 3);
     const INK: Rgb = [137, 105, 173];
 
     pub fn new() -> Self {
@@ -282,40 +297,94 @@ impl Zodiac {
             (pick(&|x, y| steps(1).all(|d| on(n, x + d.0, y + d.1))),
              pick(&|x, y| !on(n, x, y) && steps(2).any(|d| on(n, x + d.0, y + d.1))))
         }).collect();
-        Self { shapes, next_look: 0.0, last: None, lit: 0 }
+        Self { shapes, next_look: 0.0, last: None, lit: 0, place: None, seen: [[0.0; 12]; 12], used: [false; 12], doubt: [[1.0; 12]; 12], stuck: f32::MAX }
+    }
+
+    /// How much of the window one pixel of a 1920 wide one is, across and down.
+    fn pixel(f: &Frame, have: Region) -> (f32, f32) {
+        let across = 1.0 / 1920.0;
+        // Pixels are square, whatever shape the window has.
+        let (w, h) = (f.w as f32 / (have[2] - have[0]), f.h as f32 / (have[3] - have[1]));
+        (across, across * w / h)
     }
 
     /// Where a slot is in the window.
+    pub fn slot_at(p: Place, pixel: (f32, f32), k: usize) -> (f32, f32) {
+        (p.x + (k as f32 - 5.5) * 87.27 * p.unit * pixel.0, p.y + 137.0 * p.unit * pixel.1)
+    }
+
+    /// Where a slot is in a window of 1920 by 1057.
     pub fn slot(k: usize) -> (f32, f32) {
         (0.25 + 0.5 * k as f32 / 11.0, 0.8694)
     }
 
-    /// Stars lit so far, or None while the counter isn't on screen.
-    pub fn lit(f: &Frame, have: Region) -> Option<u8> {
+    /// Stars lit so far with the star row there, and None if it isn't.
+    fn stars(f: &Frame, have: Region, p: Place, size: f32) -> Option<u8> {
+        let (px, py) = Self::pixel(f, have);
         let mut lit = 0;
         for k in 0..12 {
-            let (x, y) = ((602.0 + 65.0 * k as f32) / 1920.0, 0.7398);
-            let s = f.crop(have, [x - 0.0013, y - 0.0024, x + 0.0013, y + 0.0024])?;
-            let dimmest = s.data.chunks_exact(4).map(|p| p[1]).min()?;
-            if dimmest > 150 {
+            let (x, y) = (p.x + (k as f32 - 5.5) * 65.35 * p.unit * px, p.y);
+            let at = |dx: f32, dy: f32| {
+                let (x, y) = ((x + dx * size * px - have[0]) / (have[2] - have[0]) * f.w as f32, (y + dy * size * py - have[1]) / (have[3] - have[1]) * f.h as f32);
+                (x >= 0.0 && y >= 0.0 && (x as usize) < f.w && (y as usize) < f.h).then(|| f.rgb(x as usize, y as usize))
+            };
+            let spots = [at(0.0, 0.0)?, at(-3.0, 0.0)?, at(3.0, 0.0)?, at(0.0, -8.0)?, at(0.0, 8.0)?];
+            if spots.iter().all(|c| c[1] > 150) {
                 if lit == k as u8 { lit += 1 }
-            } else if !s.data.chunks_exact(4).all(|p| p[2].abs_diff(0x3e) < 24 && p[1].abs_diff(0x23) < 24 && p[0].abs_diff(0x63) < 24) {
+            } else if !spots.iter().all(|c| c[0].abs_diff(0x3e) < 24 && c[1].abs_diff(0x24) < 24 && c[2].abs_diff(0x63) < 24) {
                 return None;
             }
         }
         Some(lit)
     }
 
+    /// Looks for the star row, which is a little elsewhere in a window of another shape.
+    fn find_place(f: &Frame, have: Region) -> Option<Place> {
+        let (px, py) = Self::pixel(f, have);
+        let mut found: Vec<Place> = vec![];
+        // Twelve stars only line up if the size is right to about a hundredth.
+        for unit in (0..=60).map(|n| 1.0 + if n % 2 == 0 { 0.005 } else { -0.005 } * n as f32) {
+            for row in 0..((0.85 - 0.70) / py / 2.0) as usize {
+                for dx in -3..=3 {
+                    let p = Place { x: 0.5 + dx as f32 * 2.0 * px, y: 0.70 + row as f32 * 2.0 * py, unit };
+                    // A wall of purple or white isn't twelve stars: between them it's something else.
+                    let gap = Place { x: p.x + 32.0 * unit * px, ..p };
+                    if Self::stars(f, have, p, unit).is_some() && Self::stars(f, have, Place { y: p.y - 12.0 * unit * py, ..gap }, 0.3).is_none() { found.push(p) }
+                }
+            }
+            if found.len() >= 2 { break }
+        }
+        let n = found.len() as f32;
+        (n > 0.0).then(|| Place { x: found.iter().map(|p| p.x).sum::<f32>() / n, y: found.iter().map(|p| p.y).sum::<f32>() / n, unit: found[0].unit })
+    }
+
+    /// Stars lit so far, or None while the counter isn't on screen.
+    pub fn lit(&mut self, f: &Frame, have: Region) -> Option<u8> {
+        if let Some(n) = self.place.and_then(|p| Self::stars(f, have, p, p.unit * 0.7)) {
+            return Some(n);
+        }
+        let p = Self::find_place(f, have)?;
+        let n = Self::stars(f, have, p, p.unit * 0.5)?;
+        self.place = Some(p);
+        Some(n)
+    }
+
+    /// Where to click for a slot, as a share of the window.
+    pub fn click_at(&self, f: &Frame, have: Region, k: usize) -> (f32, f32) {
+        self.place.map_or(Self::slot(k), |p| Self::slot_at(p, Self::pixel(f, have), k))
+    }
+
     /// For each cell: how close it is to a sign's ink, and how much it stands out from it.
-    fn cells(f: &Frame, have: Region, k: usize) -> Vec<[f32; 2]> {
-        let ((cx, cy), (rx, ry)) = (Self::slot(k), Self::REACH);
+    fn cells(f: &Frame, have: Region, at: Place, k: usize) -> Vec<[f32; 2]> {
+        let pixel = Self::pixel(f, have);
+        let ((cx, cy), (rx, ry)) = (Self::slot_at(at, pixel, k), Self::REACH);
         let (w, h) = (Self::W + 2 * rx, Self::H + 2 * ry);
         let ink = Self::INK.iter().map(|&v| v as f32).sum::<f32>() / 3.0;
         let mut out = Vec::with_capacity(w * h);
         for j in 0..h {
-            let y = (cy + (j as f32 - h as f32 / 2.0) / 1057.0 - have[1]) / (have[3] - have[1]) * f.h as f32;
+            let y = (cy + (j as f32 - h as f32 / 2.0) * at.unit * pixel.1 - have[1]) / (have[3] - have[1]) * f.h as f32;
             for i in 0..w {
-                let x = (cx + (i as f32 - w as f32 / 2.0) / 1920.0 - have[0]) / (have[2] - have[0]) * f.w as f32;
+                let x = (cx + (i as f32 - w as f32 / 2.0) * at.unit * pixel.0 - have[0]) / (have[2] - have[0]) * f.w as f32;
                 let (x, y) = (x.round(), y.round());
                 out.push(if x < 0.0 || y < 0.0 || x >= f.w as f32 || y >= f.h as f32 {
                     [0.0; 2]
@@ -348,18 +417,45 @@ impl Zodiac {
             .fold(0.0, f32::max)
     }
 
-    /// The slot holding the next sign, if there's no doubt about it.
-    pub fn find(&self, f: &Frame, have: Region, next: usize) -> Option<usize> {
-        let cells: Vec<_> = (0..12).map(|k| Self::cells(f, have, k)).collect();
-        let mut ranked: Vec<_> = cells.iter().map(|c| self.score(c, next)).enumerate().collect();
-        ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
-        let ((k, best), second) = (ranked[0], ranked[1].1);
-        if best < 0.24 || best - second < 0.05 {
-            return None;
+    /// The slot holding the next sign, if there's no doubt about it. With `guess`, the likeliest.
+    pub fn find(&mut self, f: &Frame, have: Region, next: usize, guess: bool) -> Option<usize> {
+        let at = self.place?;
+        for k in (0..12).filter(|&k| !self.used[k]) {
+            let cells = Self::cells(f, have, at, k);
+            for n in next..12 {
+                self.seen[k][n] = self.seen[k][n].max(self.score(&cells, n));
+            }
         }
-        // Similar signs (Virgo and Scorpio) both score high on a clear one.
-        let rival = (next + 1..12).map(|n| self.score(&cells[k], n)).fold(0.0, f32::max);
-        (if best >= 0.36 { best > rival - 0.12 } else { best > rival + 0.01 }).then_some(k)
+        // Every sign is there once. So all that are left are put where they fit best together, and
+        // one that's hard to see behind the bar is where no other sign belongs.
+        let slots: Vec<usize> = (0..12).filter(|&k| !self.used[k]).collect();
+        let fit = |k: usize, n: usize| self.seen[k][n] * self.doubt[k][n];
+        // The best total with `next` at `only`: one sign after the other takes one of the slots left.
+        let total = |only: usize| {
+            let mut best = vec![f32::MIN; 1 << slots.len()];
+            best[0] = 0.0;
+            let mut most = f32::MIN;
+            for taken in 0..best.len() {
+                let (so_far, n) = (best[taken], next + taken.count_ones() as usize);
+                if so_far == f32::MIN { continue }
+                if n >= 12 {
+                    most = most.max(so_far);
+                    continue;
+                }
+                for (i, &k) in slots.iter().enumerate().filter(|(i, k)| taken >> i & 1 == 0 && (n != next || **k == only)) {
+                    let with = taken | 1 << i;
+                    best[with] = best[with].max(so_far + fit(k, n));
+                }
+            }
+            most
+        };
+        let mut ranked: Vec<(usize, f32)> = slots.iter().map(|&k| (k, total(k))).collect();
+        ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let ((k, best), second) = (*ranked.first()?, ranked.get(1).map_or(f32::MIN, |r| r.1));
+        if std::env::var_os("STARLIGHT_LOOK").is_some() {
+            println!("    {k} fits {:.3}, ahead by {:.3}", fit(k, next), best - second);
+        }
+        (guess || (fit(k, next) >= 0.1 && best - second >= 0.06)).then_some(k)
     }
 
     /// Returns a slot to click once two looks in a row agree on it.
@@ -368,13 +464,25 @@ impl Zodiac {
             return None;
         }
         self.next_look = now + 0.08;
-        self.lit = Self::lit(f, have)?;
-        let found = if self.lit < 12 { self.find(f, have, self.lit as usize) } else { None };
+        let lit = self.lit(f, have)?;
+        if lit != self.lit || self.stuck == f32::MAX {
+            // The slot that was clicked last had the sign.
+            if let (true, Some(k)) = (lit > self.lit, self.last) { self.used[k] = true; }
+            (self.lit, self.last, self.stuck) = (lit, None, now);
+        }
+        if self.lit >= 12 {
+            return None;
+        }
+        let waited = now - self.stuck;
+        let found = self.find(f, have, self.lit as usize, waited > 2.5);
         let agreed = found.filter(|_| found == self.last);
         self.last = found;
-        if agreed.is_some() {
-            self.last = None;
-            self.next_look = now + 0.7; // time for the star to light
+        if let Some(k) = agreed {
+            self.next_look = now + 0.45; // time for the star to light
+            if waited > 1.5 {
+                // It was clicked and nothing came of it, so what was seen there is doubtful.
+                self.doubt[k][self.lit as usize] *= 0.6;
+            }
         }
         agreed
     }
@@ -574,4 +682,204 @@ impl Zones {
         self.going |= Self::OPEN - (now - since) < travel(at, 0.15, d) + 0.4;
         Some(Goal { at, slack: 0.15, firm: self.going })
     }
+}
+
+/// Reads a meter that sits on top of the bar and fills from left to right, 0 to 1.
+/// None while nothing or everything is filled, which looks the same.
+pub fn meter(f: &Frame, have: Region, track: Region, d: Detection) -> Option<f32> {
+    let (l, r) = d.bar?;
+    let at = |v: f32| track[0] + v * (track[2] - track[0]);
+    let s = f.crop(have, [at(l + (r - l) * 0.15), METER.0, at(r - (r - l) * 0.15), METER.1])?;
+    const N: usize = 40;
+    if s.w < N {
+        return None;
+    }
+    // The fish is drawn in front of it.
+    let fish = d.fish.map(|x| (x - l - (r - l) * 0.15) / ((r - l) * 0.7));
+    let free: Vec<usize> = (0..N).filter(|&i| fish.is_none_or(|x| ((i as f32 + 0.5) / N as f32 - x).abs() > 0.035 / (r - l) / 0.7)).collect();
+    let mut found: Vec<(f32, f32)> = vec![];
+    for y in 0..s.h {
+        let c: Vec<(usize, [f32; 3])> = free.iter().map(|&i| (i, s.rgb((2 * i + 1) * s.w / (2 * N), y).map(f32::from))).collect();
+        let mut best = (0.0, 0.0);
+        for k in 2..c.len().saturating_sub(1) {
+            let mean = |p: &[(usize, [f32; 3])]| -> [f32; 3] { std::array::from_fn(|i| p.iter().map(|v| v.1[i]).sum::<f32>() / p.len() as f32) };
+            let off = |p: &[(usize, [f32; 3])], m: [f32; 3]| p.iter().map(|v| (0..3).map(|i| (v.1[i] - m[i]).abs()).fold(0.0, f32::max)).sum::<f32>() / p.len() as f32;
+            let (a, b) = (mean(&c[..k]), mean(&c[k..]));
+            let score = (0..3).map(|i| (a[i] - b[i]).abs()).fold(0.0, f32::max) - 2.5 * (off(&c[..k], a) + off(&c[k..], b));
+            if score > best.0 {
+                best = (score, (c[k - 1].0 + c[k].0 + 1) as f32 / 2.0 / N as f32);
+            }
+        }
+        if best.0 > 22.0 {
+            found.push(best);
+        }
+    }
+    // The line is a few pixels high, and all of them say the same.
+    found.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let first = found.first()?.1;
+    (found.iter().filter(|q| (q.1 - first).abs() < 0.06).count() >= 2).then_some(first)
+}
+
+/// Where such a meter is, from top to bottom.
+pub const METER: (f32, f32) = (0.806, 0.834);
+
+/// Charging by holding, for rods where letting go at the right moment is worth progress.
+#[derive(Default)]
+pub struct Charge {
+    /// The last fill that could be read, when, and how fast it goes up.
+    last: Option<(f32, f32)>,
+    speed: f32,
+    since: Option<f32>,
+    best: f32,
+    /// Holds in a row that came to nothing.
+    vain: u32,
+    pub hits: u32,
+}
+
+impl Charge {
+    /// How full it is. None when it isn't worth trying.
+    pub fn update(&mut self, now: f32, seen: Option<f32>, down: bool, need: f32) -> Option<f32> {
+        if !down {
+            if self.since.take().is_some_and(|t| now - t > 0.3) {
+                if self.best >= need - 0.05 { (self.vain, self.hits) = (0, self.hits + 1) } else { self.vain += 1 }
+            }
+            (self.last, self.best) = (None, 0.0);
+            return (self.vain < 24).then_some(0.0);
+        }
+        let start = *self.since.get_or_insert(now);
+        if let Some(v) = seen {
+            if let Some((t, was)) = self.last {
+                // It fills at another speed every time.
+                if now > t && v >= was && v - was < 0.3 { self.speed += 0.3 * ((v - was) / (now - t) - self.speed); }
+            }
+            self.last = Some((now, v));
+        }
+        // Between readings it goes on as before.
+        let v = self.last.map_or(0.0, |(t, v)| v + (now - t).min(0.25) * self.speed.clamp(0.0, 2.0));
+        self.best = self.best.max(v);
+        (self.vain < 24 || now - start > 0.3).then_some(v)
+    }
+}
+
+/// Things that come down on the reel or light up on it, whatever they look like: they weren't
+/// there before, and they're neither the bar nor the fish.
+#[derive(Default)]
+pub struct Things {
+    sky: Vec<[f32; 3]>,
+    line: Vec<Option<[f32; 3]>>,
+    frames: u32,
+    /// Where each falling thing is, how far it fell, in how many frames, and when it was last seen.
+    falling: Vec<(f32, f32, f32, u32, f32)>,
+    /// Lit parts of the track, since when and until when.
+    lit: Vec<(f32, f32, f32, f32)>,
+    /// How wide the bar is when nothing covers it.
+    wide: f32,
+}
+
+impl Things {
+    /// Where they fall, above the fish.
+    pub const TOP: f32 = 0.6;
+    const END: f32 = 0.792;
+
+    /// Something in front of one end of the bar makes it look shorter. This is the whole bar.
+    pub fn whole(&mut self, d: Detection) -> Detection {
+        let Some((l, r)) = d.bar else { return d };
+        // It can really have become shorter, so what's remembered slowly gives way.
+        self.wide = (r - l).max(self.wide * 0.998);
+        if r - l > self.wide * 0.94 {
+            return d;
+        }
+        let near = |a: f32, b: f32| (a - b).abs() < 0.03;
+        let bar = if self.lit.iter().any(|q| near(q.1, l)) { ((r - self.wide).max(0.0), r) }
+            else if self.lit.iter().any(|q| near(q.0, r)) { (l, (l + self.wide).min(1.0)) }
+            else { (l, r) };
+        Detection { bar: Some(bar), ..d }
+    }
+
+    /// The parts of the track where something is or is about to be, the next one first.
+    pub fn update(&mut self, now: f32, f: &Frame, have: Region, p: &crate::profile::Profile, d: Detection) -> Vec<(f32, f32)> {
+        self.frames += 1;
+        let (t, learn) = (p.track, if self.frames < 12 { 0.3 } else { 0.03 });
+        let new = |back: &mut [f32; 3], c: [u8; 3], learn: f32| {
+            let off = (0..3).map(|i| (c[i] as f32 - back[i]).abs()).fold(0.0, f32::max);
+            (0..3).for_each(|i| back[i] += (c[i] as f32 - back[i]) * if off > 50.0 { learn * 0.3 } else { learn });
+            off > 50.0
+        };
+        if let Some(s) = f.crop(have, [t[0], Self::TOP, t[2], Self::END]) {
+            const W: usize = 96;
+            let h = (s.h * W / s.w.max(1)).max(4);
+            let first = self.sky.len() != W * h;
+            if first { self.sky = vec![[0.0; 3]; W * h]; }
+            let on: Vec<bool> = (0..W * h).map(|i| {
+                let c = s.rgb((2 * (i % W) + 1) * s.w / (2 * W), (2 * (i / W) + 1) * s.h / (2 * h));
+                if first { self.sky[i] = c.map(f32::from); }
+                new(&mut self.sky[i], c, learn) && self.frames > 12
+            }).collect();
+            for b in crate::vision::blobs(on, W).into_iter().filter(|b| b.n >= 3 && b.x1 - b.x0 < 16 && b.y1 - b.y0 < h / 2) {
+                let (x, y) = ((b.x0 + b.x1 + 1) as f32 / 2.0 / W as f32, (b.y0 + b.y1 + 1) as f32 / 2.0 / h as f32);
+                match self.falling.iter_mut().filter(|q| (q.0 - x).abs() < 0.03 && y > q.1 - 0.02 && y - q.1 < 0.3).min_by(|a, b| (a.1 - y).abs().total_cmp(&(b.1 - y).abs())) {
+                    Some(q) => *q = (x, y.max(q.1), q.2 + (y - q.1).max(0.0), q.3 + (y > q.1 + 0.002) as u32, now),
+                    None => self.falling.push((x, y, 0.0, 0, now)),
+                }
+            }
+            // After the last look it still has to come down all the way.
+            self.falling.retain(|q| now - q.4 < 0.35);
+        }
+        if let Some(s) = f.crop(have, p.bar_track.unwrap_or(t)) {
+            let l = crate::vision::line(&s);
+            let w = l.len();
+            if self.line.len() != w { self.line = vec![None; w]; }
+            let (a, b) = d.bar.map_or((w, w), |b| ((b.0 * w as f32) as usize, (b.1 * w as f32) as usize));
+            let (edge, fish) = (w / 90 + 2, d.fish.map(|x| x * w as f32));
+            let looks = p.shape.as_ref().map(|s| &s.looks);
+            let on: Vec<bool> = (0..w).map(|x| {
+                if d.bar.is_none() || x.abs_diff(a) <= edge || x.abs_diff(b) <= edge || fish.is_some_and(|q| (x as f32 - q).abs() < w as f32 * 0.02) { return false; }
+                if x > a && x < b {
+                    // In front of the bar: none of the bar's own colors there.
+                    let Some(looks) = looks else {
+                        return p.bar_mode == crate::profile::BarMode::Fill && p.bar_colors.iter().chain(p.bar_also.iter().flat_map(|b| &b.1)).chain(p.bar_alt.iter().flat_map(|b| &b.0)).all(|k| (0..3).any(|c| l[x][c].abs_diff(k[c]) > 60));
+                    };
+                    let part = |n: usize| ((x - a) * n / (b - a)).min(n - 1);
+                    return looks.iter().all(|k| { let i = part(k.colors.len()); k.spread[i] < 40 && (0..3).any(|c| l[x][c].abs_diff(k.colors[i][c]) > 60) });
+                }
+                match &mut self.line[x] {
+                    Some(back) => new(back, l[x], 0.03),
+                    none => { *none = Some(l[x].map(f32::from)); false }
+                }
+            }).collect();
+            let mut x = 0;
+            while x < w {
+                let from = x;
+                while x < w && on[x] { x += 1; }
+                if x - from > w / 70 && x - from < w / 4 {
+                    let (l, r) = (from as f32 / w as f32, x as f32 / w as f32);
+                    match self.lit.iter_mut().find(|q| l < q.1 && r > q.0) {
+                        Some(q) => (q.0, q.1, q.3) = (q.0.min(l), q.1.max(r), now),
+                        None => self.lit.push((l, r, now, now)),
+                    }
+                }
+                x = x.max(from + 1);
+            }
+            self.lit.retain(|q| now - q.3 < 0.12 && q.1 - q.0 < 0.35);
+        }
+        let mut out: Vec<(f32, (f32, f32))> = self.lit.iter().filter(|q| q.3 - q.2 > 0.03).map(|q| (2.0, (q.0, q.1))).collect();
+        out.extend(self.falling.iter().filter(|q| q.3 >= 3 && q.2 > 0.06).map(|q| (q.1, (q.0 - 0.025, q.0 + 0.025))));
+        out.sort_by(|a, b| b.0.total_cmp(&a.0));
+        out.into_iter().map(|o| o.1).collect()
+    }
+}
+
+/// Where the bar should be to touch none of these and still have the fish in it.
+pub fn avoid(things: &[(f32, f32)], d: Detection) -> Option<Goal> {
+    let ((l, r), fish) = (d.bar?, d.fish?);
+    let half = (r - l) / 2.0;
+    if things.is_empty() {
+        return None;
+    }
+    // Steering wobbles a little, so some room is as good as not touching. Real contact counts for more.
+    let over = |c: f32, room: f32| things.iter().map(|t| (t.1.min(c + half + room) - t.0.max(c - half - room)).max(0.0)).sum::<f32>();
+    let cost = |c: f32| over(c, 0.005) * 20.0 + over(c, 0.05) * 20.0 + (c - (l + r) / 2.0).abs() * 0.5 + (c - fish).abs();
+    let places = (-16..=16).map(|i| fish + half * 0.86 * i as f32 / 16.0).filter(|c| *c >= half && *c <= 1.0 - half);
+    let at = places.min_by(|a, b| cost(*a).total_cmp(&cost(*b)))?;
+    Some(Goal { at, slack: 0.0, firm: true })
 }

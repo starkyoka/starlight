@@ -183,7 +183,19 @@ struct Signs<'a> {
     cursor: (f32, f32),
     lit: usize,
     wrong: u32,
+    /// The window, how big its reel is next to a 1920 wide one, and how much lower it sits.
+    size: (f32, f32),
+    unit: f32,
+    lower: f32,
     stop: &'a AtomicBool,
+}
+
+impl Signs<'_> {
+    /// Where a slot is, in pixels.
+    fn slot(&self, k: usize) -> (f32, f32) {
+        (self.size.0 / 2. + (k as f32 - 5.5) * 87.27 * self.unit, self.stars() + 137. * self.unit)
+    }
+    fn stars(&self) -> f32 { self.size.1 * (0.7398 + self.lower) }
 }
 
 const ORDER: [usize; 12] = [7, 4, 11, 2, 10, 1, 5, 9, 0, 3, 8, 6]; // sign in each slot
@@ -196,28 +208,28 @@ impl Io for &mut Signs<'_> {
     }
     fn focused(&self) -> bool { true }
     fn grab(&mut self, v: Region) -> Option<Frame> {
-        use starlight::special::Zodiac;
         self.sleep(0.016);
         let shapes = include_bytes!("../rods-builtin/zodiac.bin");
-        let (w, h) = (((v[2] - v[0]) * 1920.) as usize, ((v[3] - v[1]) * 1057.) as usize);
+        let (w, h) = (((v[2] - v[0]) * self.size.0) as usize, ((v[3] - v[1]) * self.size.1) as usize);
         let mut data = Vec::with_capacity(w * h * 4);
         for j in 0..h {
             for i in 0..w {
-                let (x, y) = (v[0] * 1920. + i as f32 + 0.5, v[1] * 1057. + j as f32 + 0.5);
+                // As in a 1920 by 1057 window.
+                let (x, y) = ((v[0] * self.size.0 + i as f32 + 0.5 - self.size.0 / 2.) / self.unit + 960., (v[1] * self.size.1 + j as f32 + 0.5 - self.stars()) / self.unit + 782.);
                 let mut c = [12, 0, 16];
                 if (888. ..950.).contains(&y) && (520. ..1400.).contains(&x) { c = [208, 160, 202]; }
                 if (880. ..950.).contains(&y) && (x - 960.).abs() < 6. { c = [165, 216, 236]; }
-                for (k, &n) in ORDER.iter().enumerate() {
-                    let (sx, sy) = Zodiac::slot(k);
-                    let (a, b) = (x - sx * 1920. + 42., y - sy * 1057. + 38.);
+                let near = ((x - 960.) / 87.27 + 5.5).round().clamp(0., 11.) as usize;
+                for (k, &n) in ORDER.iter().enumerate().filter(|o| o.0.abs_diff(near) < 2) {
+                    let (a, b) = (x - 960. - (k as f32 - 5.5) * 87.27 + 42., y - 919. + 38.);
                     if a >= 0. && b >= 0. && a < 84. && b < 76. {
                         let bit = (n * 76 + b as usize) * 84 + a as usize;
                         if shapes[bit / 8] >> (7 - bit % 8) & 1 == 1 { c = if n < self.lit { [250; 3] } else { [135, 99, 171] }; }
                     }
                 }
-                if (y - 782.).abs() < 8. {
+                if (y - 782.).abs() < 30. {
                     for n in 0..12 {
-                        if (x - 602. - 65. * n as f32).abs() < 8. { c = if n < self.lit { [252; 3] } else { [0x3e, 0x23, 0x63] }; }
+                        if ((x - 960. - 65.35 * (n as f32 - 5.5)).abs() / 30.).sqrt() + ((y - 782.).abs() / 30.).sqrt() < 1. { c = if n < self.lit { [252; 3] } else { [0x3e, 0x23, 0x63] }; }
                     }
                 }
                 data.extend([c[2], c[1], c[0], 255]);
@@ -226,7 +238,7 @@ impl Io for &mut Signs<'_> {
         Some(Frame { w, h, data })
     }
     fn mouse(&mut self, down: bool) {
-        let over = (0..12).find(|&k| { let s = starlight::special::Zodiac::slot(k); (s.0 - self.cursor.0).abs() < 0.01 && (s.1 - self.cursor.1).abs() < 0.02 });
+        let over = (0..12).find(|&k| { let s = self.slot(k); (s.0 - self.cursor.0 * self.size.0).abs() < 20. * self.unit && (s.1 - self.cursor.1 * self.size.1).abs() < 20. * self.unit });
         if let (true, false, Some(k)) = (down, self.down, over) {
             if ORDER[k] == self.lit {
                 self.lit += 1;
@@ -244,13 +256,22 @@ impl Io for &mut Signs<'_> {
 
 #[test]
 fn stellarwave_clicks_all_twelve_signs_in_order() {
-    let stop = AtomicBool::new(false);
-    let mut g = Signs { t: 0., down: false, cursor: (0., 0.), lit: 0, wrong: 0, stop: &stop };
-    let rod = builtin().into_iter().find(|p| p.name == "Stellarwave").unwrap();
-    let status = Mutex::new(Status::default());
-    Engine::new(&mut g, rod, &stop, &status).run();
-    println!("lit {} wrong {} after {:.1} s", g.lit, g.wrong, g.t);
-    assert_eq!((g.lit, g.wrong), (12, 0));
+    let cases = [((1920., 1057.), 1., 0.), ((2560., 1440.), 4. / 3., 0.), ((2560., 1369.), 4. / 3., 0.004), ((2560., 1440.), 1.25, -0.015), ((1920., 1080.), 0.94, 0.02),
+        ((1366., 705.), 0.711, 0.), ((1280., 800.), 0.667, 0.01), ((3440., 1400.), 1.5, 0.01)];
+    std::thread::scope(|s| for (size, unit, lower) in cases {
+        s.spawn(move || {
+            let stop = AtomicBool::new(false);
+            let mut g = Signs { t: 0., down: false, cursor: (0., 0.), lit: 0, wrong: 0, size, unit, lower, stop: &stop };
+            let mut rod = builtin().into_iter().find(|p| p.name == "Stellarwave").unwrap();
+            // The bar and the fish are where the signs are.
+            let pixel = |y: f32| (g.stars() + (y - 782.) * unit) / size.1;
+            (rod.bar_track, rod.fish_track) = (Some([0.246, pixel(902.), 0.754, pixel(937.)]), Some([0.246, pixel(880.), 0.754, pixel(887.)]));
+            let status = Mutex::new(Status::default());
+            Engine::new(&mut g, rod, &stop, &status).run();
+            println!("{size:?} x{unit}: lit {} wrong {} after {:.1} s", g.lit, g.wrong, g.t);
+            assert_eq!((g.lit, g.wrong), (12, 0), "{size:?} x{unit}");
+        });
+    });
 }
 
 #[test]

@@ -31,6 +31,8 @@ pub enum ReelStyle {
     Pinion,
     /// Standard, and moves the bar to the zone that was announced.
     Noiseform,
+    /// Its controls get weak and turn around as the catch goes on.
+    Dreambreaker,
     /// Clicks lit metronome sections and leaves the bar alone.
     Lullaby,
 }
@@ -54,6 +56,71 @@ pub enum StrikeKey {
     Alt,
     Space,
     F,
+}
+
+/// A bar known by its two ends: how far apart they are, as a share of the track,
+/// and how the color changes going into the bar at each. Works for bars that
+/// have hardly any color of their own.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Ends {
+    pub width: f32,
+    pub left: [f32; 3],
+    pub right: [f32; 3],
+}
+
+/// What a bar looks like from end to end, in each of its states. Most bars lose
+/// their color while the fish isn't in them, and it's still the same bar.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Shape {
+    /// Share of the track.
+    pub width: f32,
+    pub looks: Vec<Look>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Look {
+    /// Colors from the left end to the right end, and how much each varies.
+    pub colors: Vec<Rgb>,
+    pub spread: Vec<u8>,
+    /// How the color changes across each end.
+    pub left: [f32; 3],
+    pub right: [f32; 3],
+}
+
+/// What to do when an extra's color shows up.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Act {
+    /// A letter, a digit, SHIFT, CTRL, ALT or SPACE.
+    Press(String),
+    /// Click where the color is.
+    Click,
+    /// Bring the bar to it, for as long as it shows.
+    BarTo,
+}
+
+/// A simple rule for a rod's own mechanic: this color, in this place, means do that.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Extra {
+    pub name: String,
+    pub watch: Region,
+    pub colors: Vec<Rgb>,
+    pub tolerance: u8,
+    /// Share of the area that must match.
+    pub share: f32,
+    pub act: Act,
+    /// Least seconds between two presses or clicks.
+    pub pause: f32,
+}
+
+impl Default for Extra {
+    fn default() -> Self {
+        Self { name: String::new(), watch: [0.29, 0.60, 0.71, 0.825], colors: vec![], tolerance: 24, share: 0.002, act: Act::Click, pause: 0.5 }
+    }
+}
+
+fn is_zero(v: &u8) -> bool {
+    *v == 0
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -100,6 +167,24 @@ pub struct Profile {
     pub strike_key: StrikeKey,
     /// Lullaby melody, 0 to 5.
     pub melody: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub extras: Vec<Extra>,
+    /// Used instead of `bar_colors` when set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bar_ends: Option<Ends>,
+    /// Used instead of both when set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shape: Option<Shape>,
+    /// The bar is the one block that isn't track, whatever its color and width are. With the
+    /// track's color, if that's known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub block: Option<Rgb>,
+    /// Which recorder made it. 0 is the first one, or nobody.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub made: u8,
+    /// Built in, so what it sees is a real reel.
+    #[serde(skip)]
+    pub trusted: bool,
 }
 
 impl Default for Profile {
@@ -135,7 +220,26 @@ impl Default for Profile {
             after_reel_wait: 1.5,
             strike_key: StrikeKey::Shift,
             melody: 0,
+            extras: vec![],
+            bar_ends: None,
+            shape: None,
+            block: None,
+            made: 0,
+            trusted: false,
         }
+    }
+}
+
+impl Profile {
+    /// Made by the first recorder, which only knew colors and often got them wrong.
+    pub fn outdated(&self) -> bool {
+        self.shape.is_none() && self.block.is_none() && self.reel_style == ReelStyle::Standard && self.bar_mode == BarMode::Fill
+            && self.bar_track == Some(self.track) && self.fish_track.is_some() && self.bar_also.is_none() && self.bar_alt.is_none()
+    }
+
+    /// Learned by an earlier version, with a bar far from as wide as the wiki says.
+    pub fn doubtful(&self, width: Option<f32>) -> bool {
+        self.made < 3 && self.reel_style == ReelStyle::Standard && self.shape.as_ref().zip(width).is_some_and(|(s, w)| (s.width - w).abs() > 0.2)
     }
 }
 
@@ -144,6 +248,12 @@ impl Default for Profile {
 #[serde(default)]
 pub struct Settings {
     pub rod: String,
+    /// Read the rod from the hotbar, and play Lullaby in any mode.
+    pub auto: bool,
+    /// A small plain window.
+    pub minimal: bool,
+    /// Unknown rods not to ask about again.
+    pub ignored: Vec<String>,
     pub strike_key: StrikeKey,
     pub melody: usize,
     /// The rod list from top to bottom: built-in names and custom file names.
@@ -155,7 +265,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { rod: String::new(), strike_key: StrikeKey::Shift, melody: 0, order: vec![], activity: Activity::Fishing, take_out: TakeOut::Click }
+        Self { rod: String::new(), auto: true, minimal: false, ignored: vec![], strike_key: StrikeKey::Shift, melody: 0, order: vec![], activity: Activity::Fishing, take_out: TakeOut::Click }
     }
 }
 
@@ -173,6 +283,14 @@ impl Settings {
 
 pub fn builtin() -> Vec<Profile> {
     serde_json::from_str(include_str!("../rods-builtin/rods.json")).expect("built-in rods are valid JSON")
+}
+
+/// Dreambreaker can't be learned as a plain bar, so a saved one with its name is played by the
+/// built-in one, whoever made it and however it was chosen. So is one that the first recorder
+/// made of a bar that changes its color.
+pub fn with_own_player(p: Profile) -> Profile {
+    let own = builtin().into_iter().find(|b| b.name == p.name && (b.reel_style == ReelStyle::Dreambreaker && p.reel_style != b.reel_style || b.block.is_some() && p.outdated()));
+    own.map_or_else(|| p.clone(), |b| Profile { strike_key: p.strike_key, melody: p.melody, ..b })
 }
 
 /// `rods` folder beside the exe, so the app stays portable.
@@ -206,13 +324,16 @@ pub fn load_custom() -> (Vec<Custom>, Vec<String>) {
     (rods, errors)
 }
 
+/// A rod's name as part of a file name.
+pub fn slug(name: &str) -> String {
+    name.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect()
+}
+
 pub fn save_custom(rod: &mut Custom) -> io::Result<()> {
     let dir = custom_dir();
     fs::create_dir_all(&dir)?;
     let path = rod.path.clone().unwrap_or_else(|| {
-        let slug: String = rod.profile.name.chars()
-            .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
-            .collect();
+        let slug = slug(&rod.profile.name);
         // The prefix also avoids reserved Windows names such as CON.
         (1..).map(|n| dir.join(format!("rod-{slug}-{n}.json"))).find(|p| !p.exists()).unwrap()
     });

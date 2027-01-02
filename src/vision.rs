@@ -1,4 +1,4 @@
-use crate::profile::{BarMode, Profile, Region, Rgb};
+use crate::profile::{BarMode, Ends, Profile, Shape, Region, Rgb};
 
 /// BGRA pixels, top row first.
 #[derive(Clone, Default)]
@@ -12,6 +12,22 @@ impl Frame {
     pub fn rgb(&self, x: usize, y: usize) -> Rgb {
         let i = (y * self.w + x) * 4;
         [self.data[i + 2], self.data[i + 1], self.data[i]]
+    }
+
+    /// A copy at most `w` pixels wide. Takes whole pixels, so colors stay exact.
+    pub fn sized(&self, w: usize) -> Frame {
+        if self.w <= w || w == 0 {
+            return self.clone();
+        }
+        let h = (self.h * w / self.w).max(1);
+        let mut data = Vec::with_capacity(w * h * 4);
+        for y in 0..h {
+            for x in 0..w {
+                let i = (y * self.h / h * self.w + x * self.w / w) * 4;
+                data.extend_from_slice(&self.data[i..i + 4]);
+            }
+        }
+        Frame { w, h, data }
     }
 
     /// Cuts out `want`, where this frame itself covers `have` of the window.
@@ -107,7 +123,162 @@ fn find_bar(f: &Frame, also: Option<(Frame, &[Rgb])>, p: &Profile) -> Option<(f3
     (r > l && (r - l) as f32 >= w * p.bar_min_width).then_some((l as f32 / w, r as f32 / w))
 }
 
-fn find_fish(f: &Frame, p: &Profile) -> Option<f32> {
+/// The usual color of each column, from up to 15 rows.
+pub fn line(f: &Frame) -> Vec<Rgb> {
+    let step = (f.h / 15).max(1);
+    let mut v: [Vec<u8>; 3] = Default::default();
+    (0..f.w).map(|x| {
+        v.iter_mut().for_each(Vec::clear);
+        for y in (step / 2..f.h).step_by(step) {
+            let c = f.rgb(x, y);
+            (0..3).for_each(|i| v[i].push(c[i]));
+        }
+        std::array::from_fn(|i| { v[i].sort_unstable(); v[i].get(v[i].len() / 2).copied().unwrap_or(0) })
+    }).collect()
+}
+
+/// How the color changes across each column: right of it minus left of it.
+pub fn steps(l: &[Rgb], reach: usize) -> Vec<[f32; 3]> {
+    let w = l.len();
+    let mut sums = vec![[0f32; 3]; w + 1];
+    for x in 0..w {
+        sums[x + 1] = std::array::from_fn(|i| sums[x][i] + l[x][i] as f32);
+    }
+    // A pixel of blur on each side of the edge is left out.
+    (0..=w).map(|x| {
+        if x < reach + 1 || x + reach + 1 > w {
+            return [0.0; 3];
+        }
+        std::array::from_fn(|i| ((sums[x + 1 + reach][i] - sums[x + 1][i]) - (sums[x - 1][i] - sums[x - 1 - reach][i])) / reach as f32)
+    }).collect()
+}
+
+fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
+    (0..3).map(|i| a[i] * b[i]).sum()
+}
+
+pub fn find_ends(f: &Frame, e: &Ends) -> Option<(f32, f32)> {
+    let (w, l) = (f.w, line(f));
+    let s = steps(&l, (w / 170).max(2));
+    let (ll, rr) = (dot(e.left, e.left).max(1.0), dot(e.right, e.right).max(1.0));
+    let (wide, slack) = ((e.width * w as f32).round() as usize, (w / 130).max(1));
+    // 1 is exactly the change that's expected. More isn't better.
+    let like = |v: [f32; 3], want: [f32; 3], n: f32| {
+        let off: [f32; 3] = std::array::from_fn(|i| v[i] - want[i]);
+        1.0 - (dot(off, off) / n).sqrt()
+    };
+    let left: Vec<f32> = s.iter().map(|&v| like(v, e.left, ll)).collect();
+    let right: Vec<f32> = s.iter().map(|&v| like(v, e.right, rr)).collect();
+    let mut best = (0.0, 0, 0);
+    for a in 0..w {
+        if left[a] < 0.15 {
+            continue;
+        }
+        for b in (a + wide).saturating_sub(slack)..=(a + wide + slack).min(w) {
+            let v = left[a] + right[b];
+            if right[b] > 0.15 && v > best.0 {
+                best = (v, a, b);
+            }
+        }
+    }
+    (best.0 > 0.8).then_some((best.1 as f32 / w as f32, best.2 as f32 / w as f32))
+}
+
+/// How far the edges of `steps` reach in a strip this wide.
+pub fn reach(w: usize) -> usize {
+    (w / 170).max(2)
+}
+
+/// Where the bar is by everything known about it: its width, its colors from end to
+/// end in any of its states, and its two edges. Also how good the match is, 0 to 1.
+pub fn find_shape(l: &[Rgb], st: &[[f32; 3]], shape: &Shape) -> Option<(usize, usize, f32)> {
+    let w = l.len();
+    let wide = (shape.width * w as f32).round() as usize;
+    let edge = |v: [f32; 3], want: [f32; 3]| {
+        // A weak edge can't be told from noise, so it says little either way.
+        let off: [f32; 3] = std::array::from_fn(|i| v[i] - want[i]);
+        (1.0 - (dot(off, off) / dot(want, want).max(100.0)).sqrt()).max(0.0)
+    };
+    let sure: Vec<(Vec<f32>, f32)> = shape.looks.iter().map(|k| {
+        let sure: Vec<f32> = k.spread.iter().map(|&s| 1.0 / (1.0 + (s as f32 / 14.0).powi(2))).collect();
+        let all = sure.iter().sum::<f32>().max(0.01);
+        (sure, all)
+    }).collect();
+    let score = |a: usize, wide: usize| -> f32 {
+        let mut best = 0f32;
+        for (k, (sure, all)) in shape.looks.iter().zip(&sure) {
+            let ends = (edge(st[a], k.left) + edge(st[a + wide], k.right)) / 2.0;
+            let n = k.colors.len();
+            let weight = 1.6 * all / n as f32;
+            // Nothing the colors say could still make it the best.
+            if (weight + ends) / (weight + 1.0) <= best {
+                continue;
+            }
+            let mut like = 0.0;
+            for (i, (c, &s)) in k.colors.iter().zip(sure).enumerate() {
+                let q = l[a + (2 * i + 1) * wide / (2 * n)];
+                let off = (0..3).map(|i| q[i].abs_diff(c[i])).max().unwrap_or(0) as f32;
+                like += s * (1.0 - off / (k.spread[i] as f32 + 18.0)).max(0.0);
+            }
+            best = best.max((weight * like / all + ends) / (weight + 1.0));
+        }
+        best
+    };
+    let try_all = |wide: usize, step: usize| {
+        (0..(w + 1).saturating_sub(wide)).step_by(step).map(|a| (a, a + wide, score(a, wide))).max_by(|a, b| a.2.total_cmp(&b.2))
+    };
+    if wide < 8 || wide >= w {
+        return None;
+    }
+    let found = try_all(wide, 1)?;
+    if found.2 > 0.86 {
+        return Some(found);
+    }
+    // When the game shows through the bar there's little more than its edges to go by.
+    let solid = sure.iter().map(|s| s.1).fold(0.0, f32::max) > shape.looks[0].colors.len() as f32 * 0.5;
+    if !solid {
+        return (found.2 > 0.4).then_some(found);
+    }
+    // Some bars grow or shrink while reeling, get squeezed for a moment, or are another
+    // width because of an enchant. They keep their colors and edges.
+    let ends = |right: bool| -> Vec<usize> {
+        let like: Vec<f32> = (0..=w).map(|x| shape.looks.iter().map(|k| edge(st[x], if right { k.right } else { k.left })).fold(0.0, f32::max)).collect();
+        let mut top: Vec<usize> = (1..w).filter(|&x| like[x] > 0.25 && like[x] >= like[x - 1] && like[x] > like[x + 1]).collect();
+        top.sort_by(|&a, &b| like[b].total_cmp(&like[a]));
+        top.truncate(22);
+        // Against the end of the track there's no edge to see.
+        top.push(if right { w } else { 0 });
+        top
+    };
+    let (mut best, lefts) = ((0, 0, 0f32), ends(false));
+    for b in ends(true) {
+        for &a in lefts.iter().filter(|&&a| a + w / 20 + 8 < b) {
+            let v = score(a, b - a);
+            if v > best.2 { best = (a, b, v); }
+        }
+    }
+    let (a0, b0, _) = best;
+    for a in a0.saturating_sub(2)..=a0 + 2 {
+        for b in b0.saturating_sub(2)..=(b0 + 2).min(w) {
+            if b > a + 8 {
+                let v = score(a, b - a);
+                if v > best.2 { best = (a, b, v); }
+            }
+        }
+    }
+    // The usual width needs less proof.
+    if best.2 > 0.68 && best.2 > found.2 + 0.05 {
+        return Some(best);
+    }
+    (found.2 > 0.55).then_some(found)
+}
+
+/// How many things in the strip could be the fish. More than one means the color is a bad choice.
+pub fn count_fish(f: &Frame, p: &Profile) -> usize {
+    runs(&columns(f, &p.fish_colors, p.fish_tolerance, p.fish_rows), 1).into_iter().filter(|r| r.1 - r.0 >= 2).count()
+}
+
+pub fn find_fish(f: &Frame, p: &Profile) -> Option<f32> {
     let w = f.w as f32;
     runs(&columns(f, &p.fish_colors, p.fish_tolerance, p.fish_rows), 1).into_iter()
         .filter(|r| r.1 - r.0 >= 2 && (r.1 - r.0) as f32 <= w * p.fish_max_width)
@@ -120,6 +291,24 @@ pub fn detect(f: &Frame, have: Region, p: &Profile) -> Detection {
     let strip = |r: Option<Region>| f.crop(have, r.unwrap_or(p.track)).filter(|s| s.w >= 20);
     Detection {
         bar: strip(p.bar_track).and_then(|s| {
+            if p.block.is_some() || p.shape.is_some() {
+                // A learned bar can take on colors and widths it didn't have while it was learned.
+                let l = line(&s);
+                if let Some(b) = crate::block::find(&l, p.block) {
+                    return Some((b.at.0 as f32 / s.w as f32, b.at.1 as f32 / s.w as f32));
+                }
+            }
+            if let Some(shape) = &p.shape {
+                let l = line(&s);
+                let (a, b, _) = find_shape(&l, &steps(&l, reach(s.w)), shape)?;
+                return Some((a as f32 / s.w as f32, b as f32 / s.w as f32));
+            }
+            if p.block.is_some() {
+                return None;
+            }
+            if let Some(e) = &p.bar_ends {
+                return find_ends(&s, e);
+            }
             let also = p.bar_also.as_ref().and_then(|(r, c)| Some((strip(Some(*r))?, c.as_slice())));
             find_bar(&s, also, p).or_else(|| {
                 let (colors, least) = p.bar_alt.as_ref()?;
